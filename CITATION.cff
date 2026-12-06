@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: If you use or adapt this work, please cite it as below.
+type: software
+title: "Construction reference MCP server"
+abstract: "An offline MCP server that gives AI assistants construction reference data and calculators: cost codes, CPM critical path, pay applications, change orders, earned value and quantity calculators."
+authors:
+  - name: Constructelligence
+    website: https://constructelligence.co
+repository-code: https://github.com/constructelligence-lab/construction-mcp
+url: https://constructelligence.co
+license: MIT
+version: 0.5.0
+date-released: 2026-11-25
+keywords:
+  - "construction"
+  - "mcp"
+  - "model context protocol"
+  - "critical path"
+  - "pay application"
+  - "estimating"
