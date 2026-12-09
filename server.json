@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.constructelligence-lab/construction-mcp",
+  "title": "Construction reference",
+  "description": "Offline construction reference data and calculators: cost codes, CPM, retainage, pay apps.",
+  "repository": {
+    "url": "https://github.com/constructelligence-lab/construction-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://constructelligence.co/guides/construction-mcp-server/",
+  "version": "0.5.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "construction-mcp",
+      "version": "0.5.1",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

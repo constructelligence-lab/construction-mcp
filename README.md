@@ -1,5 +1,7 @@
 # construction-mcp: construction MCP server for Claude, Cursor and AI assistants
 
+<!-- mcp-name: io.github.constructelligence-lab/construction-mcp -->
+
 **Guide, real calls and install:** [constructelligence.co/guides/construction-mcp-server/](https://constructelligence.co/guides/construction-mcp-server/) · More tools: [open-source construction tools](https://constructelligence.co/guides/open-source-construction-tools/)
 
 **construction-mcp** is a free, open source (MIT) construction MCP server: a small, offline [Model Context Protocol](https://modelcontextprotocol.io) server for Claude Desktop, Claude Code, Cursor, VS Code and any MCP client. It gives an AI assistant

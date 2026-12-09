@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "construction-mcp"
-version = "0.5.0"
+version = "0.5.1"
 description = "Offline MCP server with construction reference data, calculators and project records: cost codes, glossary, waste factors, CPM, pay applications, change orders, quantities, and validating and tracing records in the construction schema."
 readme = "README.md"
 requires-python = ">=3.9"
