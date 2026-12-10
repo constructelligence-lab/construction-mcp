@@ -15,7 +15,7 @@ no guaranteed fix time, but reports are taken seriously and credited if you wish
 | --- | --- | --- |
 | Open files | only in folders you choose | only in folders you choose |
 | Create files | no | new files only, never overwrites or deletes |
-| Network | no network code is loaded; not in the bundle | read-only calls to Procore and Autodesk |
+| Network | no network code is loaded; not in the bundle | read-only calls to the services you connect |
 
 ## Protections
 
@@ -27,6 +27,12 @@ no guaranteed fix time, but reports are taken seriously and credited if you wish
   text written to Excel is stored as text, never as a formula.
 - **Connectors.** Fixed hosts over HTTPS, redirects refused, `GET` only apart from sign-in and Autodesk's RFI
   search. Credentials stay out of results, errors and logs.
+- **Other APIs.** A connection fixes its own host, over HTTPS. The assistant supplies ids, never addresses, and may
+  read other paths only where the connection allows. `GET` only apart from sign-in. A download follows a redirect
+  over HTTPS with no credentials attached.
+- **Company kits.** A kit's tools are Python that runs with your rights, and its connections can send the values you
+  set to the hosts it names. Use only one your firm wrote or reviewed. A kit inside a project folder is refused, and
+  secrets written into a kit's sign-in settings are refused.
 - **HTTP mode.** Binds to this machine by default; origin checks, size and rate limits. Serving project folders or
   the max edition requires a token.
 - **Audit.** Each tool call is logged to stderr with the file it touched, never its contents.
@@ -39,6 +45,6 @@ no guaranteed fix time, but reports are taken seriously and credited if you wish
   especially in Max, and open documents from strangers in a folder of their own.
 - **Your AI provider.** The offline edition sends nothing anywhere itself, but what a tool returns goes into your
   conversation with whichever AI assistant you use.
-- **Shared HTTP server.** Everyone with the token sees the same folders and the same Procore and Autodesk access.
+- **Shared HTTP server.** Everyone with the token sees the same folders and the same connected services.
   It is not per-user sign-in. Put it behind HTTPS.
 - **Dependencies.** PDF reading uses `pypdf`, `pypdfium2` and `Pillow`, which parse untrusted files. Keep up to date.

@@ -37,6 +37,12 @@ def _bundled(name: str) -> tuple[dict[str, str], ...]:
 
 
 _company_tables: set[str] = set()
+_kit_data: list[Path] = []
+
+
+def company_folder(folder: "Path | None") -> None:
+    """The company kit's tables. A project's own company-data still wins over them."""
+    _kit_data[:] = [folder] if folder else []
 
 
 def _disclose(handler):
@@ -53,12 +59,11 @@ def _disclose(handler):
 
 
 def _rows(name: str) -> tuple[dict[str, str], ...]:
-    """The firm's own table, if a project folder holds company-data/<name> with the same columns, else ours."""
-    for root in files.roots():
-        own = root / "company-data" / name
+    """The firm's own table (project company-data/, then the company kit) with the same columns, else ours."""
+    for own, in_project in [(root / "company-data" / name, True) for root in files.roots()] + [(folder / name, False) for folder in _kit_data]:
         if own.is_file():
             try:
-                resolved = files.existing(str(own))
+                resolved = files.existing(str(own)) if in_project else own
                 with resolved.open(newline="", encoding="utf-8-sig") as handle:
                     rows = tuple(csv.DictReader(handle))
             except (OSError, UnicodeError, csv.Error) as exc:

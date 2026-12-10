@@ -238,8 +238,8 @@ PROMPTS: list[dict[str, Any]] = [
     },
 ]
 
-def get_prompt(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    prompt = next((p for p in PROMPTS if p["name"] == name), None)
+def get_prompt(name: str, arguments: dict[str, Any], prompts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    prompt = next((p for p in (PROMPTS if prompts is None else prompts) if p["name"] == name), None)
     if prompt is None:
         raise KeyError(name)
     if not isinstance(arguments, dict) or any(not isinstance(v, str) for v in arguments.values()):

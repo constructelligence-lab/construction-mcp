@@ -36,7 +36,7 @@ INSTRUCTIONS = (
 )
 EDITION_NOTES = {
     "offline": " This is the offline edition: it reads only, and nothing leaves this computer.",
-    "max": " This is the max edition: it can create new files (never overwriting) and read from Procore and Autodesk. Check with the user before creating a file they did not ask for.",
+    "max": " This is the max edition: it can create new files (never overwriting) and read from Procore, Autodesk and other connected services. Check with the user before creating a file they did not ask for.",
 }
 
 
@@ -53,8 +53,12 @@ class Server:
         prompts: list[dict[str, Any]] | None = None,
         get_prompt: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
         edition: str = "offline",
+        company: str = "",
+        house_rules: str = "",
     ):
         self.edition = edition
+        self.company = company
+        self.house_rules = house_rules
         self.tools = tools
         self.handlers = handlers
         # each resource: uri, name, title, description, mimeType, and a "read" callable returning text
@@ -127,7 +131,7 @@ class Server:
                 **({"prompts": {"listChanged": False}} if self.prompts else {}),
             },
             "serverInfo": {"name": SERVER_NAME, "title": "Construction MCP" + (" Max" if self.edition == "max" else ""), "version": __version__},
-            "instructions": INSTRUCTIONS + EDITION_NOTES[self.edition],
+            "instructions": INSTRUCTIONS + EDITION_NOTES[self.edition] + (f" House rules from {self.company or 'the company'}: {self.house_rules}" if self.house_rules else ""),
         }
 
     def _call(self, request_id: Any, params: dict[str, Any]) -> dict[str, Any]:
@@ -138,7 +142,7 @@ class Server:
         if not isinstance(arguments, dict):
             return _error(request_id, INVALID_PARAMS, "arguments must be an object")
         # an audit trail on stderr: which tool ran on which file. Never the contents or credentials.
-        touched = [repr(str(arguments[k])[:200]) for k in ("path", "paths", "old_path", "new_path", "previous_path", "current_path", "out_path", "resource") if k in arguments]
+        touched = [repr(str(arguments[k])[:200]) for k in ("path", "paths", "old_path", "new_path", "previous_path", "current_path", "out_path", "connection", "resource", "save_as") if k in arguments]
         print(f"{SERVER_NAME}: call {name} {' '.join(touched)}".rstrip(), file=sys.stderr)
         try:
             data = self.handlers[name](arguments)

@@ -75,7 +75,7 @@ class Editions(unittest.TestCase):
         tools, handlers, _ = build("offline")
         self.assertTrue(all(t["annotations"]["readOnlyHint"] and not t["annotations"]["openWorldHint"] for t in tools))
         self.assertFalse({"save_document", "save_spreadsheet", "pay_app_next_month", "schedule_update_xer", "procore_list", "autodesk_list"} & set(handlers))
-        code = "import sys; from construction_mcp.catalog import build; build('offline'); sys.exit(any(m in sys.modules for m in ('construction_mcp.connectors','urllib.request')))"
+        code = "import sys; from construction_mcp.catalog import build; build('offline'); sys.exit(any(m in sys.modules for m in ('construction_mcp.connectors','construction_mcp.connections','urllib.request')))"
         self.assertEqual(subprocess.run([sys.executable, "-c", code], cwd=ROOT).returncode, 0)
 
     def test_max_edition(self):
@@ -293,7 +293,8 @@ class Connectors(unittest.TestCase):
             HANDLERS["procore_list"]({"resource": "companies"})
         self.assertNotIn("SECRET", str(caught.exception))
         status = json.dumps(HANDLERS["connection_status"]({}))
-        self.assertNotIn("SECRET", status)
+        for value in ("TOPSECRET", "APSSECRET"):  # setting names such as MS_CLIENT_SECRET are fine
+            self.assertNotIn(value, status)
 
     def test_redirects_are_refused(self):
         self.assertIsNone(connectors._NoRedirect().redirect_request(None, None, 302, "", {}, "https://evil.example"))

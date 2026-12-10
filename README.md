@@ -2,6 +2,11 @@
 
 <!-- mcp-name: io.github.constructelligence-lab/construction-mcp -->
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+  <img src="assets/hero-light.svg" alt="Ask your project anything. A chat asks what slipped between two schedules; the answer is 10 working days, because excavation finished late and footings grew longer." width="100%">
+</picture>
+
 **Ask your AI to check the schedule, the pay app, the bids, the spec and the contract.** Free, open source (MIT),
 runs on your computer.
 
@@ -14,6 +19,14 @@ runs on your computer.
 </p>
 
 ## What you can ask
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/jobs-dark.svg">
+  <img src="assets/jobs-light.svg" alt="Eight jobs: schedule slips, sub overbilling, bid leveling, submittal registers, contract notices, drawing changes, insurance and waivers, and order quantities." width="100%">
+</picture>
+
+<details>
+<summary>The same list as text, with what you get back</summary>
 
 | You say | You get |
 | --- | --- |
@@ -28,17 +41,35 @@ runs on your computer.
 | "Whose insurance has lapsed? Who owes a lien waiver?" | Expired and expiring cover, payments with no waiver |
 | "How much do I order?" | Quantities, truck loads and bags, imperial or metric, with the working shown |
 
+</details>
+
 ## Two editions
 
-| | **Offline** | **Max** |
-| --- | --- | --- |
-| Everything in the table above | yes | yes |
-| Opens files | only folders you choose | only folders you choose |
-| Network | none | read-only Procore and Autodesk |
-| Creates files | no | Excel, Word, your own pay app template filled, updated XER (never overwrites) |
-| Tools | 51 | 61 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/editions-dark.svg">
+  <img src="assets/editions-light.svg" alt="Offline edition: read-only, no network code, your rules, prompts and tables. Max edition: also creates new files, reads Procore, drives, trackers and your own APIs, and runs your own tools." width="100%">
+</picture>
 
-Start with Offline. Move to Max when you want it to produce files or read your project system.
+Start with Offline. Move to Max when you want it to produce files or read your project system. Offline has 51 tools,
+Max has 64.
+
+## How it connects
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/connect-dark.svg">
+  <img src="assets/connect-light.svg" alt="Your AI app, such as Claude Desktop, Claude Code, Cursor or VS Code, talks to construction-mcp on your computer, which reads your project folder. In Max it also reads Procore, Autodesk, drives, trackers and your own APIs. ChatGPT cannot run a local server." width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
+  <img src="assets/flow-light.svg" alt="You ask what slipped, the app picks schedule_compare, the server reads both files and calculates, you get the answer with its causes." width="100%">
+</picture>
+
+Your question and whatever a tool returns go to the AI model your app uses. The server itself sends nothing in the
+Offline edition.
+
+**ChatGPT:** from what we found, ChatGPT connects only to MCP servers at a web address, not to one on your computer.
+[Hosted](#host-it-online), it could use the calculators and reference tools, but not your files. We have not tried it.
 
 ## Install
 
@@ -182,7 +213,10 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 | `pay_app_next_month` | Write a new .xlsx continuation sheet with this month rolled into 'previous', live formulas, and an empty 'This period' column. |
 | `save_document` | Write a new .docx in the project folder: daily report, RFI, notice letter, meeting minutes, schedule narrative. |
 | `save_spreadsheet` | Write a new .xlsx in the project folder: submittal register, bid leveling sheet, takeoff, action log. |
-| `connection_status` | Which of Procore and Autodesk are set up. |
+| `connection_status` | Which services are set up, and what each can list. |
+| `api_list` | Records from any other connected service or your own API, optionally saved as a new CSV. |
+| `api_get` | GET another path of a connected service, within the paths it allows. |
+| `api_download` | Fetch a file from a connected drive into the project folder as a new file. |
 | `procore_list` | Read records from Procore: companies, projects, rfis, submittals, change_events, prime_change_orders, commitment_change_orders, subcontracts, requisitions, payment_applications, direct_costs, punch_items, observations, meetings, manpower_logs, work_logs, drawing_revisions, schedule_tasks. |
 | `procore_get` | GET any other Procore REST path, for example one record's detail. |
 | `autodesk_list` | Read records from Autodesk Construction Cloud / Forma: hubs, projects, issues, rfis, submittals, forms, budgets, contracts, folders, folder_contents. |
@@ -213,10 +247,24 @@ Put your tables in `company-data/` inside the project folder, with the same file
 [`construction_mcp/data/`](construction_mcp/data/) (for example `waste-factors.csv` or `cost-codes.csv`). They replace
 the built-in ones, and results say so.
 
-## Connect Procore and Autodesk
+## Connections
 
-Max edition, read-only. Setup is in [docs/connectors.md](docs/connectors.md). These connectors have been tested against
-simulated replies, **not yet against live accounts**.
+Max edition, all read-only:
+
+- **Project systems:** Procore, Autodesk Construction Cloud / Forma
+- **Files:** SharePoint and OneDrive for Business, Google Drive, Box
+- **Trackers and photos:** Smartsheet, Jira, Asana, CompanyCam
+- **Anything else:** [your own API](docs/make-it-yours.md#connecting-your-own-api), described in a JSON file
+
+Setup is in [docs/connectors.md](docs/connectors.md). Every connection has been tested against simulated replies,
+**none yet against a live account**.
+
+## Make it yours
+
+Point `--company` at a folder of your own to add house rules, your prompts, your tables, your APIs and your own
+tools, without forking. You can pack it into the one-click installer for your staff. Start from
+[`company-kit-example/`](company-kit-example/) and read [docs/make-it-yours.md](docs/make-it-yours.md). Or fork it:
+MIT, plain Python, no framework.
 
 ## What it does not do
 
@@ -226,7 +274,7 @@ simulated replies, **not yet against live accounts**.
   For scale takeoff see [open-takeoff](https://github.com/constructelligence-lab/open-takeoff); for change order
   tracking, [OpenChangeOrder](https://github.com/constructelligence-lab/openchangeorder).
 - **No `.mpp`, `.xls`, Outlook `.msg` or OCR.** Save as MS Project XML, `.xlsx` or `.eml`.
-- **No writing to Procore or Autodesk.**
+- **No writing to Procore, Autodesk or any connected service.**
 
 ## Security
 

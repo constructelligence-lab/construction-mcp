@@ -1,6 +1,6 @@
 """Procore and Autodesk (ACC / Forma) connectors. Max edition only.
 
-This is the only file in the project that makes network requests, and the offline bundle does not contain it.
+All network requests go through ``_open`` here (connections.py uses it too), and the offline bundle has neither file.
 It reads and never changes anything in either system: every call is a GET, apart from signing in and
 Autodesk's RFI search, which Autodesk defines as a POST. Requests go only to the hosts listed below, redirects
 are refused so a credential cannot be forwarded elsewhere, and secrets never appear in results or errors.
@@ -51,12 +51,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _open(request: urllib.request.Request) -> tuple[int, dict[str, str], bytes]:
+def _open(request: urllib.request.Request, limit: int = 0) -> tuple[int, dict[str, str], bytes]:
     """The single point where bytes leave the machine. Tests replace it."""
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(request, timeout=TIMEOUT) as response:
-            return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read(MAX_BYTES + 1)
+            return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read((limit or MAX_BYTES) + 1)
     except urllib.error.HTTPError as error:
         return error.code, {k.lower(): v for k, v in error.headers.items()}, error.read(2000)
     except (urllib.error.URLError, TimeoutError, OSError) as error:
@@ -322,7 +322,7 @@ def _tool(name: str, title: str, description: str, properties: dict[str, Any], r
 
 
 TOOLS = [
-    _tool("connection_status", "Procore and Autodesk connection", "Which of Procore and Autodesk are set up. With test=true, signs in and lists the companies or hubs visible.",
+    _tool("connection_status", "What is connected", "Which services are set up: Procore, Autodesk and every other connection, with the resources each offers. With test=true, signs in to Procore and Autodesk and lists the companies or hubs visible.",
           {"test": {"type": "boolean", "default": False}}, []),
     _tool("procore_list", "List from Procore", "Read records from Procore: " + ", ".join(PROCORE_RESOURCES) + ". Start with companies, then projects. Read-only.",
           {"resource": {"type": "string", "enum": list(PROCORE_RESOURCES)}, "company_id": _STR, "project_id": _STR, "query": _QUERY, "limit": _LIMIT}, ["resource"]),

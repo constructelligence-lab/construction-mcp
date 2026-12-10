@@ -102,6 +102,7 @@ class Protocol(unittest.TestCase):
         files = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "construction_mcp").rglob("*.py")}
         # only the max edition's connectors may call out, and the offline edition never loads them
         files.pop("connectors.py")
+        files.pop("connections.py")
         source = "".join(files.values())
         # it may listen (HTTP mode) but never calls out
         for module in ("socket", "urllib.request", "http.client", "requests", "httpx", "aiohttp", "urllib3", "ssl", "subprocess", "ftplib", "smtplib"):

@@ -42,5 +42,5 @@ construction-mcp = "construction_mcp.__main__:main"
 packages = ["construction_mcp", "construction_mcp.cschema"]
 
 [tool.setuptools.package-data]
-construction_mcp = ["data/*.csv", "data/*.md"]
+construction_mcp = ["data/*.csv", "data/*.md", "presets.json"]
 "construction_mcp.cschema" = ["schema/*.csv", "*.md"]

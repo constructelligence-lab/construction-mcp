@@ -1,9 +1,9 @@
-# Connecting Procore and Autodesk (Max edition)
+# Connections (Max edition)
 
-Both connections are **read-only**. Nothing is created or changed in either system.
+Every connection is **read-only**: nothing is created or changed in the other system. Files and lists can be saved
+into your project folder as new files.
 
-> **Status:** tested against simulated replies only. They have not yet been run against a live Procore or Autodesk
-> account. Start with a sandbox or a test project, and please [report](../../issues) what fails.
+> **Status:** tested against simulated replies only. None has yet been run against a live account. Start with a sandbox or a test project, and please [report](../../issues) what fails.
 
 What you connect is sent to the AI assistant you are using. Check that your contracts and company policy allow that.
 
@@ -47,3 +47,27 @@ drawing revisions and schedule tasks, plus any other `GET /rest/...` path.
 
 Autodesk: hubs, projects, issues, RFIs, submittals, forms, cost budgets and contracts, folders and files, plus any
 other `GET` under `/construction`, `/cost`, `/project` or `/data`.
+
+## Other built-in services
+
+Set these (in the extension's settings or as environment variables). A service stays off until all its values are set.
+
+| Service | Set | Where to get them |
+| --- | --- | --- |
+| Microsoft 365 (SharePoint, OneDrive for Business) | `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | An app registration in Microsoft Entra with read permission (`Sites.Read.All` or narrower) and admin consent |
+| Google Drive | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | A Google Cloud OAuth client and a refresh token with the `drive.readonly` scope |
+| Box | `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET`, `BOX_ENTERPRISE_ID` | A Box app using client credentials, authorised by an admin |
+| Smartsheet | `SMARTSHEET_TOKEN` | Account settings, API access |
+| CompanyCam | `COMPANYCAM_TOKEN` | An access token from your CompanyCam account |
+| Asana | `ASANA_TOKEN` | A personal access token |
+| Jira Cloud | `JIRA_SITE` (the part before `.atlassian.net`), `JIRA_EMAIL`, `JIRA_API_TOKEN` | An API token from your Atlassian account |
+
+Try: "What is connected?", then "Download the latest schedule from the Tower folder on SharePoint and tell me what
+slipped".
+
+Google Docs and Sheets made inside Drive can't be downloaded this way; uploaded files (PDF, Excel, XER) can.
+For EU or government Smartsheet accounts, copy the `smartsheet` entry into your kit and change `base_url`.
+
+## Your own API
+
+See [Make it yours](make-it-yours.md#connecting-your-own-api).
