@@ -282,9 +282,99 @@ def editions(theme: str) -> Canvas:
     return c
 
 
+# --------------------------------------------------------------------------- six answers
+
+def answers(theme: str) -> Canvas:
+    c = Canvas(theme, 832, "Six questions and the answers from the sample project. Pay application: concrete's previous amount does not carry forward and steel is billed at 112.5 percent. "
+                           "Bids: Birch quotes lowest at 185,500 dollars, but leveled it is 223,500 and Apex is cheapest at 222,000. Contract clause 7.2: notice of delay within 5 calendar days or the claim is waived. "
+                           "Insurance: Birch Drywall's general liability expired on 1 March. RFIs: 3 overdue, 2 with the architect. Spec section 03 30 00: 5 submittals.")
+    heading(c, "Six more answers", "All from the made-up sample project in examples/. Try them yourself.")
+    cards = [
+        ("Did the sub overbill?", "Yes, two problems.", ["Concrete: 45,000 shown as previous, was 30,000", "Structural steel billed at 112.5%"], "pay_app_compare"),
+        ("Who's actually cheapest?", "Apex, at $222,000.", ["Birch quotes $185,500, the lowest", "With its exclusions priced: $223,500"], "bid_level"),
+        ("How long to give notice of delay?", "5 calendar days.", ["Clause 7.2, page 1", "“failing which the claim is waived”"], "contract_notices"),
+        ("Whose insurance has lapsed?", "Birch Drywall.", ["General liability expired 1 March 2026", "Checked as of 15 April 2026"], "compliance_expiry"),
+        ("Who's sitting on our RFIs?", "3 are overdue.", ["Architect: 2, 47 days late between them", "Structural engineer: 1, 23 days late"], "log_aging"),
+        ("What do I submit for concrete?", "5 submittals.", ["Product data, mix designs, shop drawings", "Material certificates, field test reports"], "submittal_register"),
+    ]
+    for i, (ask, answer, lines, tool) in enumerate(cards):
+        x, y = 48 + (i % 2) * 560, 154 + (i // 2) * 218
+        c.rect(x, y, 544, 202, 22)
+        width = int(len(ask) * 7.6) + 40
+        c.rect(x + 520 - width, y + 20, width, 36, 18, "tint")
+        c.text(x + 520 - width / 2, y + 43, ask, 15, 400, anchor="middle")
+        c.text(x + 28, y + 92, answer, 25, 700)
+        for k, line in enumerate(lines):
+            c.text(x + 28, y + 122 + k * 23, line, 15, 400, "soft")
+        c.line([(x + 29, y + 176), (x + 33, y + 180), (x + 41, y + 172)], "green", 2)
+        c.text(x + 50, y + 181, tool, 12, 400, "faint", mono=True)
+    return c
+
+
+def steps(c: Canvas, y: int, cards: list) -> None:
+    """Four cards in a row joined by arrows: (label, line one, line two, foot)."""
+    for i, (label, a, b, foot) in enumerate(cards):
+        x = 48 + i * 284
+        c.rect(x, y, 252, 176, 22)
+        c.text(x + 24, y + 38, label, 14, 600, "soft")
+        c.text(x + 24, y + 80, a, 20, 600)
+        c.text(x + 24, y + 108, b, 20, 600)
+        c.text(x + 24, y + 150, foot, 12.5, 400, "faint")
+        if i < 3:
+            c.line([(x + 258, y + 88), (x + 278, y + 88)], "faint", 2, head=True)
+
+
+# --------------------------------------------------------------------------- a connected morning
+
+def week(theme: str) -> Canvas:
+    c = Canvas(theme, 424, "A connected morning in the Max edition: download this week's schedule from SharePoint, compare it with last week's, check which Procore RFIs are overdue, and save a Word summary as a new file. The connections have not been tried against live accounts.")
+    heading(c, "Monday morning, connected", "Max edition. One request, four tools.")
+    steps(c, 152, [("Fetch", "This week's schedule", "from SharePoint", "api_download"),
+                   ("Compare", "What moved since", "last week", "schedule_compare"),
+                   ("Chase", "Overdue RFIs", "from Procore", "procore_list, log_aging"),
+                   ("Write", "A one-page summary", "in Word, as a new file", "save_document")])
+    c.text(600, 378, "Needs connections you set up. Tested with simulated replies, not yet against live accounts.", 13, 400, "faint", "middle")
+    return c
+
+
+# --------------------------------------------------------------------------- company kit
+
+def company(theme: str) -> Canvas:
+    c = Canvas(theme, 424, "Make it yours: put your rules, prompts, tables, APIs and tools in one company kit folder, build it into one installer, and staff double-click it. No fork needed. APIs and tools need the Max edition.")
+    heading(c, "Make it your company's", "One folder of your own. No fork, so taking updates stays easy.")
+    steps(c, 152, [("You write", "House rules,", "prompts, tables", "company.json, prompts.json, CSVs"),
+                   ("Add, in Max", "Your APIs and", "your own tools", "connections.json, tools/*.py"),
+                   ("Build once", "One installer with", "your name on it", "build_bundles.py --company"),
+                   ("Your team", "Double-click, pick", "a project folder", "Keys are entered by each person")])
+    c.text(600, 378, "Passwords and keys never go in the kit. Keep the kit outside your project folders.", 13, 400, "faint", "middle")
+    return c
+
+
+# --------------------------------------------------------------------------- what goes where
+
+def privacy(theme: str) -> Canvas:
+    c = Canvas(theme, 480, "What goes where. On your computer: your files, which the server opens only in folders you pick. To your AI model: your question and what the tools return, which can include text from your files. Online, Max edition only: read requests to the services you connect.")
+    heading(c, "What goes where", "Worth knowing before you point it at a real job.")
+    columns = [
+        ("Stays on your computer", "green", ["Your files, in the folders you pick", "The reading and the arithmetic", "New files it creates (Max)", "Hidden files are never opened"]),
+        ("Goes to your AI model", "orange", ["Your question", "What the tools return", "Which can quote your files", "Including names, prices, page images"]),
+        ("Goes online (Max only)", "orange", ["Read requests to services you connect", "Your sign-in, to that service only", "Nothing is changed over there", "Offline has no network code at all"]),
+    ]
+    for i, (title, color, lines) in enumerate(columns):
+        x = 48 + i * 376
+        c.rect(x, 154, 352, 272, 22)
+        c.rect(x + 28, 184, 12, 12, 6, color)
+        c.text(x + 52, 196, title, 19, 600)
+        c.line([(x + 28, 222), (x + 324, 222)], "line", 1)
+        for k, line in enumerate(lines):
+            c.text(x + 28, 260 + k * 38, line, 15, 400)
+    return c
+
+
 def main() -> None:
     ASSETS.mkdir(exist_ok=True)
-    for name, make in (("hero", hero), ("connect", connect), ("flow", flow), ("jobs", jobs), ("editions", editions)):
+    for name, make in (("hero", hero), ("connect", connect), ("flow", flow), ("jobs", jobs), ("editions", editions),
+                       ("answers", answers), ("week", week), ("company", company), ("privacy", privacy)):
         for theme in THEMES:
             (ASSETS / f"{name}-{theme}.svg").write_text(make(theme).svg(), encoding="utf-8")
     # source for the 1280 x 640 image GitHub shows when the repository is shared

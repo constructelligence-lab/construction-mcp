@@ -71,6 +71,11 @@ Offline edition.
 **ChatGPT:** from what we found, ChatGPT connects only to MCP servers at a web address, not to one on your computer.
 [Hosted](#host-it-online), it could use the calculators and reference tools, but not your files. We have not tried it.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/answers-dark.svg">
+  <img src="assets/answers-light.svg" alt="Six sample answers: two pay application errors, Apex cheapest after leveling, 5 days to give notice, an expired insurance policy, 3 overdue RFIs and 5 concrete submittals." width="100%">
+</picture>
+
 ## Install
 
 ### Claude Desktop (no terminal)
@@ -249,6 +254,11 @@ the built-in ones, and results say so.
 
 ## Connections
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/week-dark.svg">
+  <img src="assets/week-light.svg" alt="A connected morning in Max: fetch the schedule from SharePoint, compare it, chase overdue Procore RFIs, write a summary. Not yet tried against live accounts." width="100%">
+</picture>
+
 Max edition, all read-only:
 
 - **Project systems:** Procore, Autodesk Construction Cloud / Forma
@@ -260,6 +270,11 @@ Setup is in [docs/connectors.md](docs/connectors.md). Every connection has been 
 **none yet against a live account**.
 
 ## Make it yours
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/company-dark.svg">
+  <img src="assets/company-light.svg" alt="Write rules, prompts and tables, add APIs and tools in Max, build one installer, and your team double-clicks it." width="100%">
+</picture>
 
 Point `--company` at a folder of your own to add house rules, your prompts, your tables, your APIs and your own
 tools, without forking. You can pack it into the one-click installer for your staff. Start from
@@ -277,6 +292,11 @@ MIT, plain Python, no framework.
 - **No writing to Procore, Autodesk or any connected service.**
 
 ## Security
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/privacy-dark.svg">
+  <img src="assets/privacy-light.svg" alt="Your files stay on your computer; your question and tool results go to your AI model; in Max only, read requests go to services you connect." width="100%">
+</picture>
 
 The offline edition never loads network code. File access is limited to folders you choose. See
 [SECURITY.md](SECURITY.md) for every protection and its limits.
