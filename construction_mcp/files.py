@@ -9,6 +9,7 @@ written at all.
 
 from __future__ import annotations
 
+import difflib
 import os
 import sys
 from pathlib import Path
@@ -72,12 +73,36 @@ def resolve(name: str) -> Path:
     return chosen
 
 
+EXPORT_HINTS = {
+    ".mpp": " In Microsoft Project use File > Save As > XML.",
+    ".xls": " Open it in Excel and use Save As > Excel Workbook (.xlsx).",
+    ".msg": " Drag the email out of Outlook as .eml, or save its attachment.",
+    ".doc": " Open it in Word and save as .docx or PDF.",
+    ".dwg": " Plot it to PDF.",
+    ".pages": " Export it as .docx or PDF.",
+    ".numbers": " Export it as .xlsx.",
+}
+
+
+def _near(name: str) -> str:
+    """Suggest the file the user probably meant."""
+    seen: dict[str, str] = {}
+    for root in _roots:
+        for folder, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for found in names:
+                if not found.startswith(".") and len(seen) < 3000:
+                    seen.setdefault(found.lower(), (Path(folder) / found).relative_to(root).as_posix())
+    close = difflib.get_close_matches(Path(name).name.lower(), list(seen), n=3, cutoff=0.6)
+    return f" Did you mean {', '.join(repr(seen[c]) for c in close)}?" if close else ""
+
+
 def existing(name: str, suffixes: tuple[str, ...] = ()) -> Path:
     path = resolve(name)
     if not path.is_file():
-        raise ToolError(f"no file at {name!r}. Use list_files to see what is in the project folder")
+        raise ToolError(f"no file at {name!r}.{_near(name)} Use list_files to see what is in the project folder")
     if suffixes and path.suffix.lower() not in suffixes:
-        raise ToolError(f"{path.name}: expected a {' or '.join(suffixes)} file")
+        raise ToolError(f"{path.name}: expected a {' or '.join(suffixes)} file.{EXPORT_HINTS.get(path.suffix.lower(), '')}")
     if path.stat().st_size > MAX_BYTES:
         raise ToolError(f"{path.name} is over the {MAX_BYTES // (1024 * 1024)} MB limit")
     return path

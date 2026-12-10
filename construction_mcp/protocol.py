@@ -28,7 +28,7 @@ INTERNAL_ERROR = -32603
 RESOURCE_NOT_FOUND = -32002
 
 INSTRUCTIONS = (
-    "Tools for contractors. When the user mentions a schedule, pay application, bid comparison, spec, contract or "
+    "Tools for contractors. If the user asks what needs attention or how a job is doing, call project_overview. When the user mentions a schedule, pay application, bid comparison, spec, contract or "
     "drawing file, call list_files and then the matching tool rather than reading or adding it up yourself. For "
     "dates, float, money and quantities, always use a tool. Quote and cite the page or line your answer rests on. "
     "Factors and densities are planning values to check against the user's own data, and nothing here is legal or "
@@ -141,6 +141,13 @@ class Server:
             return _error(request_id, INVALID_PARAMS, f"unknown tool: {name}")
         if not isinstance(arguments, dict):
             return _error(request_id, INVALID_PARAMS, "arguments must be an object")
+        schema = next((t["inputSchema"] for t in self.tools if t["name"] == name), {})
+        if schema.get("additionalProperties") is False:
+            extra = [k for k in arguments if k not in schema.get("properties", {})]
+            if extra:
+                # say so, or a misspelled argument is dropped and the answer looks complete when it is not
+                message = f"{name} has no argument {', '.join(map(repr, extra[:5]))}. It takes: {', '.join(schema.get('properties', {})) or 'nothing'}"
+                return _result(request_id, {"content": [{"type": "text", "text": message}], "isError": True})
         # an audit trail on stderr: which tool ran on which file. Never the contents or credentials.
         touched = [repr(str(arguments[k])[:200]) for k in ("path", "paths", "old_path", "new_path", "previous_path", "current_path", "out_path", "connection", "resource", "save_as") if k in arguments]
         print(f"{SERVER_NAME}: call {name} {' '.join(touched)}".rstrip(), file=sys.stderr)

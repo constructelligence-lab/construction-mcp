@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import documents, drawings, estimating, money, records, registers, schedule_tools, template, tools
+from . import documents, drawings, estimating, money, overview, records, registers, schedule_tools, template, tools
 
 EDITIONS = ("offline", "max")
-_MODULES = (tools, estimating, schedule_tools, money, template, documents, drawings, registers, records)
+_MODULES = (overview, tools, estimating, schedule_tools, money, template, documents, drawings, registers, records)
 
 
 def build(edition: str = "offline", kit: dict[str, Any] | None = None) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]]]:

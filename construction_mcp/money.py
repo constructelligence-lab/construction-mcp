@@ -32,17 +32,31 @@ def _clean(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip().lower()
 
 
+def _heading_cell(value: Any) -> str:
+    """The text a heading cell adds. Column letters (A, B, C) and formula notes like (D+E+F) are not headings."""
+    text = _clean(value)
+    return "" if re.fullmatch(r"[a-z]|\(.*\)", text) else text
+
+
+def _amounts(row: list[Any]) -> bool:
+    return any(number(v) is not None and abs(number(v)) > 999 for v in row)
+
+
 def find_columns(rows: list[list[Any]]) -> tuple[int, dict[str, int]]:
-    """Locate the header row. Headings often span two rows, so each row is tried alone and joined with the next."""
+    """Locate the headings. They often span several rows (AIA G703 uses three), so runs of up to four are joined."""
     best: tuple[int, dict[str, int]] = (0, {})
     for i, row in enumerate(rows[:40]):
-        for depth in (1, 2):
-            below = rows[i + 1] if depth == 2 and i + 1 < len(rows) else []
-            if depth == 2 and any(number(v) is not None and number(v) > 999 for v in below):
-                continue
+        if _amounts(row):
+            continue
+        used = [row]
+        for depth in (1, 2, 3, 4):
+            if depth > 1:
+                if i + depth > len(rows) or _amounts(rows[i + depth - 1]):
+                    break
+                used.append(rows[i + depth - 1])
             found: dict[str, int] = {}
-            for c in range(max(len(row), len(below))):
-                heading = _clean(f"{row[c] if c < len(row) and row[c] is not None else ''} {below[c] if c < len(below) and below[c] is not None else ''}")
+            for c in range(max(len(r) for r in used)):
+                heading = " ".join(filter(None, (_heading_cell(r[c]) for r in used if c < len(r))))
                 if not heading:
                     continue
                 for key, pattern in COLUMNS:
@@ -224,7 +238,7 @@ def pay_app_next_month(args: dict[str, Any]) -> dict[str, Any]:
 
 # --------------------------------------------------------------------------- bid leveling
 
-EXCLUDED = re.compile(r"^(excl|excluded|not incl|ni\b|n/i|by others|no\b|none|-+$)", re.I)
+EXCLUDED = re.compile(r"^(excl|excluded|not incl|ni\b|n/i|n\.?i\.?c\b|not in (contract|scope)|by (others|owner|gc)|no\b|none|-+$)", re.I)
 INCLUDED = re.compile(r"^(incl|included|inc\b|yes$|in base)", re.I)
 
 

@@ -135,14 +135,16 @@ LOG = {
     "status": r"^status|status$",
     "who": r"ball.?in.?court|responsible|assignee|assigned to|reviewer|with whom|^to$|received from",
     "opened": r"date initiated|initiated|date sent|date submitted|submitted|created|date opened|issue date|^date$",
-    "due": r"due",
+    "due": r"due|required by|date required|response (required|needed)|need(ed)? by",
     "closed": r"date closed|closed (at|on|date)|returned|time resolved|response date|date answered|distributed",
 }
 CLOSED = re.compile(r"closed|answered|approved|complete|void|cancel|distributed", re.I)
 
 
 def log_aging(args: dict[str, Any]) -> dict[str, Any]:
-    rows, names = records(args, LOG, ("opened",))
+    rows, names = records(args, LOG, ())
+    if "opened" not in names and "due" not in names:
+        raise ToolError("could not find a column for the date opened or the date due. Rename a heading, or pass 'items' with 'opened' or 'due'")
     order, guessed = date_order([r.get(k) for r in rows for k in ("opened", "due", "closed")], str(args.get("date_order") or ""))
     today = as_of(args)
     allow = args.get("response_days")
@@ -153,14 +155,14 @@ def log_aging(args: dict[str, Any]) -> dict[str, Any]:
     for r in rows:
         opened, due, closed = (parse_date(r.get(k), order) for k in ("opened", "due", "closed"))
         status = str(r.get("status") or "")
-        if not opened:
+        if not opened and not due:
             unread += 1
             continue
-        if due is None and allow is not None:
+        if due is None and allow is not None and opened:
             due = date.fromordinal(opened.toordinal() + allow)
         is_closed = bool(closed) or bool(CLOSED.search(status) and not re.search(r"not |un", status, re.I))
         if is_closed:
-            if closed:
+            if closed and opened:
                 turnarounds.append((closed - opened).days)
                 late_closed += bool(due and closed > due)
             continue
@@ -169,17 +171,19 @@ def log_aging(args: dict[str, Any]) -> dict[str, Any]:
         who = str(r.get("who") or "").strip() or "(nobody named)"
         late = (today - due).days if due else None
         item = {"number": str(r.get("number") or ""), "title": str(r.get("title") or "")[:120], "with": who, "status": status,
-                "opened": opened.isoformat(), "due": due.isoformat() if due else None, "age_days": (today - opened).days,
+                "opened": opened.isoformat() if opened else None, "due": due.isoformat() if due else None, "age_days": (today - opened).days if opened else None,
                 "days_late": late if late and late > 0 else 0}
         open_items.append(item)
         person = people.setdefault(who, {"with": who, "open": 0, "overdue": 0, "days_late_total": 0, "oldest_days": 0})
         person["open"] += 1
         person["overdue"] += item["days_late"] > 0
         person["days_late_total"] += item["days_late"]
-        person["oldest_days"] = max(person["oldest_days"], item["age_days"])
-    open_items.sort(key=lambda i: (-i["days_late"], -i["age_days"]))
+        person["oldest_days"] = max(person["oldest_days"], item["age_days"] or 0)
+    open_items.sort(key=lambda i: (-i["days_late"], -(i["age_days"] or 0)))
     ages = {"0-7": 0, "8-14": 0, "15-30": 0, "31+": 0}
     for i in open_items:
+        if i["age_days"] is None:
+            continue
         ages["0-7" if i["age_days"] <= 7 else "8-14" if i["age_days"] <= 14 else "15-30" if i["age_days"] <= 30 else "31+"] += 1
     return {
         "as_of": today.isoformat(),

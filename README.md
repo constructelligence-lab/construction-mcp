@@ -12,7 +12,7 @@ runs on your computer.
 
 **Guide:** [constructelligence.co/guides/construction-mcp-server/](https://constructelligence.co/guides/construction-mcp-server/) · More tools: [open-source construction tools](https://constructelligence.co/guides/open-source-construction-tools/)
 
-![tools](https://img.shields.io/badge/tools-51-1f6feb) ![prompts](https://img.shields.io/badge/prompts-10-1f6feb) ![editions](https://img.shields.io/badge/editions-offline%20%2B%20max-1f6feb) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-2ea043) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
+![tools](https://img.shields.io/badge/tools-52-1f6feb) ![prompts](https://img.shields.io/badge/prompts-10-1f6feb) ![editions](https://img.shields.io/badge/editions-offline%20%2B%20max-1f6feb) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-2ea043) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
 
 <p align="center">
   <img src="assets/demo.gif" alt="Illustration with sample data: two schedule files go into the project folder, the question is what slipped and why, and the answer is that the finish slipped 10 working days because excavation finished 5 days late and footings grew from 10 to 15 days" width="100%">
@@ -50,8 +50,8 @@ runs on your computer.
   <img src="assets/editions-light.svg" alt="Offline edition: read-only, no network code, your rules, prompts and tables. Max edition: also creates new files, reads Procore, drives, trackers and your own APIs, and runs your own tools." width="100%">
 </picture>
 
-Start with Offline. Move to Max when you want it to produce files or read your project system. Offline has 51 tools,
-Max has 64.
+Start with Offline. Move to Max when you want it to produce files or read your project system. Offline has 52 tools,
+Max has 65.
 
 ## How it connects
 
@@ -115,6 +115,7 @@ Add `"--edition", "max"` for Max. Without uv: clone the repository and run `pyth
 
 Point the folder at [`examples/`](examples/) (made-up data) and ask:
 
+- **"What needs my attention?"** One answer across everything: the slipped finish, the two pay app errors, overdue RFIs, expired insurance, missing waivers and the 5-day notice clause.
 - "Compare the baseline and update 1 schedules." The finish moved **10 working days**: excavation finished 5 days late and footings grew by 5.
 - "Check pay app 2 against pay app 1." **Concrete's previous amount does not carry forward** and **steel is billed over its value**.
 - "Collect the quotes in the quotes folder." One is an email, and its exclusions come out.
@@ -122,6 +123,12 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 - "Level the drywall bids." Birch quotes lowest, but **Apex is cheapest once Birch's exclusions are priced**.
 
 ## Tools
+
+### Start here
+
+| Tool | What it does |
+| --- | --- |
+| `project_overview` | "What needs my attention?" Checks every schedule, pay application, RFI or submittal log, insurance and waiver register and contract it recognises in the folder, worst first, and says what it did not check. |
 
 ### Schedules
 

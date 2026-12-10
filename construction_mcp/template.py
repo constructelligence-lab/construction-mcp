@@ -182,6 +182,14 @@ def pay_app_fill_template(args: dict[str, Any]) -> dict[str, Any]:
             if not m:
                 raise ToolError(f"'set_cells' keys are cell references such as B3, not {ref!r}")
             sheet.put(office._column(m.group(1)), int(m.group(2)), value)
+        # totals and worked-out columns that someone typed, rather than calculated, are now last month's figures
+        last = max(line["row"] for line in app["lines"])
+        total_row = next((n for n, row in enumerate(rows[last:], last + 1) if any(isinstance(v, str) and re.search(r"\btotals?\b", v, re.I) for v in row)), None)
+        derived = [c for c in ("to_date", "percent", "balance", "retainage") if c in columns]
+        check = [(line["row"], c) for line in app["lines"] for c in derived]
+        check += [(total_row, c) for c in ["previous", "this", "stored", *derived] if total_row and c in columns]
+        stale = [f"{office._name(columns[c])}{row}" for row, c in check
+                 if not sheet.is_formula(columns[c], row) and columns[c] < len(rows[row - 1]) and rows[row - 1][columns[c]] not in (None, "")]
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
             for info in archive.infolist():
@@ -197,7 +205,9 @@ def pay_app_fill_template(args: dict[str, Any]) -> dict[str, Any]:
     return {
         "saved": saved, "sheet": app["sheet"], "lines": len(app["lines"]), "entered": entered,
         "formula_cells_left_alone": kept_formulas[:50],
-        "note": "Your layout and formulas are unchanged. Totals recalculate when the file is opened. Check the application number, dates and any header totals.",
+        "typed_cells_not_updated": stale[:60],
+        "note": ("Your layout and formulas are unchanged. " + (f"WARNING: {len(stale)} cells hold typed figures, not formulas, and still show last month's amounts. Tell the user to update them. " if stale else "Totals recalculate when the file is opened. ")
+                 + "Check the application number, dates and any header totals."),
     }
 
 
