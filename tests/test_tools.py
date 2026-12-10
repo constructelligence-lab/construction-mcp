@@ -299,5 +299,103 @@ class Connectors(unittest.TestCase):
         self.assertIsNone(connectors._NoRedirect().redirect_request(None, None, 302, "", {}, "https://evil.example"))
 
 
+
+class QuotesAndRegisters(Folder):
+    def test_quotes_including_an_email(self):
+        self.put("quotes/apex.txt", "Framing $84,000\nTotal price: $222,000\n\nInclusions:\n- Scaffold\n")
+        self.put("quotes/birch.eml", "From: Birch Drywall <e@birch.example>\nContent-Type: text/plain\n\nOur price is $185,500.\n\nExclusions:\n- Insulation\n\nSubject to escalation.\n")
+        out = HANDLERS["bid_collect"]({"folder": "quotes"})
+        apex, birch = out["quotes"]
+        self.assertEqual((apex["totals"][0]["amount"], apex["inclusions"]), (222000.0, ["Scaffold"]))
+        self.assertEqual((birch["bidder_guess"], birch["totals"][0]["amount"], birch["exclusions"]), ("Birch Drywall", 185500.0, ["Insulation"]))
+
+    def test_log_aging_from_a_sheet_and_from_records(self):
+        log = "Number,Subject,Status,Ball in court,Date initiated,Due date\nR1,a,Open,Architect,01/03/2026,13/03/2026\nR2,b,Closed,Architect,02/03/2026,09/03/2026\n"
+        out = HANDLERS["log_aging"]({"path": self.put("log.csv", log), "as_of": "2026-03-20"})
+        self.assertEqual((out["open"], out["overdue"], out["items"][0]["days_late"], out["date_note"]), (1, 1, 7, None))
+        items = [{"number": "7", "subject": "x", "status": {"name": "Open"}, "ball_in_court": [{"name": "Sam"}], "created_at": "2026-03-01T10:00:00Z", "due_date": "2026-03-10"}]
+        out = HANDLERS["log_aging"]({"items": items, "as_of": "2026-03-20"})
+        self.assertEqual((out["by_person"][0]["with"], out["items"][0]["days_late"]), ("Sam", 10))
+
+    def test_insurance_expiry(self):
+        sheet = "Subcontractor,General liability expiry,Auto expiry\nApex,2027-01-01,2026-04-01\nBirch,2026-01-01,\n"
+        out = HANDLERS["compliance_expiry"]({"path": self.put("coi.csv", sheet), "as_of": "2026-03-20"})
+        self.assertEqual([(e["vendor"], e["document"]) for e in out["expired"]], [("Birch", "General liability")])
+        self.assertEqual([(e["vendor"], e["days"]) for e in out["expiring_soon"]], [("Apex", 12)])
+        self.assertEqual((out["current"], len(out["no_date"])), (1, 1))
+        certificate = self.put("apex-coi.txt", "GENERAL LIABILITY GL-1 04/15/2025 04/15/2026\nDATE 03/01/2025\n")
+        out = HANDLERS["compliance_expiry"]({"certificates": [certificate], "as_of": "2026-03-20"})
+        self.assertEqual(out["expiring_soon"][0]["expires"], "2026-04-15")
+
+    def test_lien_waivers(self):
+        sheet = "Subcontractor,Amount paid,Date paid,Waiver type\nA,100,2026-03-01,Unconditional\nB,200,2026-03-01,Conditional\nC,300,2026-03-01,\n"
+        out = HANDLERS["lien_waiver_check"]({"path": self.put("w.csv", sheet)})
+        self.assertEqual([p["vendor"] for p in out["problems"]], ["B", "C"])
+        self.assertEqual(out["by_vendor"][0], {"vendor": "C", "problems": 1, "amount_at_risk": 300.0})
+
+
+class Template(Folder):
+    def test_fills_their_workbook_and_keeps_everything_else(self):
+        from construction_mcp.office import Formula
+
+        rows = [["ACME application"], [], SOV[0], ["1", "Concrete", 100000, 40000, 20000, 0, Formula("D4+E4+F4", 60000), 6000]]
+        name = self.put("theirs.xlsx", write_xlsx({"Pay": rows, "Notes": [["keep me"]]}, {"Pay": [6, 40]}))
+        before = (self.dir / name).read_bytes()
+        out = HANDLERS["pay_app_fill_template"]({"path": name, "out_path": "next", "updates": [{"item": "1", "this_period": 5000}], "set_cells": {"B2": "April"}})
+        self.assertEqual((self.dir / name).read_bytes(), before)
+        book = read_xlsx(Path(out["saved"]).read_bytes())
+        self.assertEqual(book["Pay"][3][3:6], [60000, 5000, 0])
+        self.assertEqual((book["Pay"][1][1], book["Notes"]), ("April", [["keep me"]]))
+        with zipfile.ZipFile(out["saved"]) as z:
+            sheet = z.read("xl/worksheets/sheet1.xml").decode()
+            self.assertIn("<f>D4+E4+F4</f>", sheet)
+            self.assertNotIn("<v>60000</v></c><c r=\"H4\"", sheet)
+            self.assertIn('width="40"', sheet)
+            self.assertIn('fullCalcOnLoad="1"', z.read("xl/workbook.xml").decode())
+        with self.assertRaisesRegex(ToolError, "Nothing was written"):
+            HANDLERS["pay_app_fill_template"]({"path": name, "out_path": "no", "updates": [{"item": "99", "this_period": 1}]})
+        self.assertFalse((self.dir / "no.xlsx").exists())
+
+    def test_empty_formula_results_are_not_read_as_amounts(self):
+        from construction_mcp.office import Formula
+
+        rows = [SOV[0], ["1", "Concrete", 100000, Formula("1+1"), 20000, 0, 0, 0]]
+        name = self.put("t.xlsx", write_xlsx({"P": rows}))
+        with self.assertRaisesRegex(ToolError, "no stored result"):
+            HANDLERS["pay_app_fill_template"]({"path": name, "out_path": "x"})
+
+
+def drawing(path: Path, sheets: list[tuple[str, str]]) -> None:
+    """A minimal PDF: one page per (sheet number, note)."""
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    kids = []
+    for number, note in sheets:
+        stream = f"BT /F1 14 Tf 60 500 Td (SEE 3/A-501) Tj ET BT /F1 14 Tf 60 470 Td ({note}) Tj ET BT /F1 24 Tf 640 40 Td ({number}) Tj ET"
+        page = len(objects) + 1
+        kids.append(f"{page} 0 R")
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R >> >> /Contents {page + 1} 0 R >>")
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    data, offsets = b"%PDF-1.5\n", []
+    for i, body in enumerate(objects, 1):
+        offsets.append(len(data))
+        data += f"{i} 0 obj\n{body}\nendobj\n".encode()
+    table = "".join(f"{o:010d} 00000 n \n" for o in offsets)
+    path.write_bytes(data + f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(data)}\n%%EOF".encode())
+
+
+class Drawings(Folder):
+    def test_sheets_and_notes_that_changed(self):
+        try:
+            import pypdf  # noqa: F401
+        except ImportError:
+            self.skipTest("pypdf not installed")
+        drawing(self.dir / "r1.pdf", [("A-101", "DOOR 3-0"), ("A-102", "CEILING 9 FT")])
+        drawing(self.dir / "r2.pdf", [("A-101", "DOOR 3-6"), ("A-102", "CEILING 9 FT"), ("A-103", "NEW")])
+        out = HANDLERS["drawing_compare"]({"old": "r1.pdf", "new": "r2.pdf"})
+        self.assertEqual((out["added_sheets"], out["removed_sheets"], out["text_unchanged"]), (["A-103"], [], ["A-102"]))
+        self.assertEqual((out["text_changed"][0]["removed_text"], out["text_changed"][0]["added_text"]), (["DOOR 3-0"], ["DOOR 3-6"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -66,3 +66,31 @@ def application(rows):
     "9.1 Applications for payment shall be submitted not later than 7 days before the end of each month.\n\n"
     "12.3 The Contractor may terminate if the Subcontractor fails to cure a default within three working days after written notice.\n", encoding="utf-8")
 print("wrote", ", ".join(sorted(p.name for p in OUT.iterdir())))
+
+# ---- quotes (one as an email), logs and registers
+QUOTES = OUT / "quotes"
+QUOTES.mkdir(exist_ok=True)
+(QUOTES / "apex-quote.txt").write_text(
+    "Apex Interiors\nDrywall proposal\n\nFraming $84,000\nBoard and finish $104,000\nInsulation $21,000\nTotal price: $222,000\n\nInclusions:\n- Firestopping at rated walls\n- Scaffold\n\n"
+    "Qualifications:\n- Price valid for 30 days\n", encoding="utf-8")
+(QUOTES / "birch-quote.eml").write_text(
+    "From: Birch Drywall <estimating@birch.example>\nTo: pm@gc.example\nDate: Mon, 2 Mar 2026 09:00:00 +0000\nSubject: Drywall quote\nContent-Type: text/plain; charset=utf-8\n\n"
+    "Our price is $185,500 for framing, board and finish.\n\nExclusions:\n- Insulation\n- Firestopping\n\nMaterial prices subject to escalation after 14 days.\n", encoding="utf-8")
+
+
+def sheet(name, rows):
+    (OUT / name).write_bytes(write_xlsx({"Log": rows}))
+
+
+sheet("rfi-log.xlsx", [["Number", "Subject", "Status", "Ball in court", "Date initiated", "Due date", "Date closed"],
+    ["RFI-001", "Footing depth at grid C", "Closed", "Architect", "2026-03-03", "2026-03-10", "2026-03-09"],
+    ["RFI-002", "Slab depression at lobby", "Open", "Architect", "2026-03-05", "2026-03-12", ""],
+    ["RFI-003", "Beam B4 clashes with duct", "Open", "Structural engineer", "2026-03-16", "2026-03-23", ""],
+    ["RFI-004", "Door hardware set 12", "Open", "Architect", "2026-03-26", "2026-04-02", ""]])
+sheet("insurance-register.xlsx", [["Subcontractor", "General liability expiry", "Workers comp expiry", "Auto expiry"],
+    ["Apex Interiors", "2027-01-31", "2026-04-15", "2026-11-30"], ["Birch Drywall", "2026-03-01", "2026-09-30", ""]])
+sheet("lien-waivers.xlsx", [["Subcontractor", "Pay app", "Amount paid", "Date paid", "Waiver type", "Waiver received"],
+    ["Apex Interiors", 1, 40000, "2026-03-20", "Unconditional", "2026-03-22"],
+    ["Birch Drywall", 1, 25000, "2026-03-20", "Conditional", "2026-03-18"],
+    ["Cole & Co", 1, 12000, "2026-03-20", "", ""]])
+print("wrote quotes, logs and registers")

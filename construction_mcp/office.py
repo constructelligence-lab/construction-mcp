@@ -11,7 +11,7 @@ import io
 import re
 import zipfile
 from datetime import date, timedelta
-from html import escape
+from html import escape, unescape
 from typing import Any
 from xml.etree import ElementTree as ET
 
@@ -88,7 +88,7 @@ def read_xlsx(data: bytes) -> dict[str, list[list[Any]]]:
                     while len(values) <= col:
                         values.append(None)
                     kind, v = cell.get("t", "n"), cell.findtext(f"{SS}v")
-                    if kind == "s" and v is not None:
+                    if kind == "s" and v:
                         values[col] = shared[int(v)]
                     elif kind == "inlineStr":
                         values[col] = "".join(t.text or "" for t in cell.iter(f"{SS}t"))
@@ -96,7 +96,7 @@ def read_xlsx(data: bytes) -> dict[str, list[list[Any]]]:
                         values[col] = v == "1"
                     elif kind in ("str", "e"):
                         values[col] = v
-                    elif v is not None:
+                    elif v:  # some writers store a formula with an empty result
                         number = float(v)
                         values[col] = int(number) if number.is_integer() else number
                 rows.append(values)
@@ -347,6 +347,46 @@ def pdf_reader(data: bytes) -> Any:
     return reader
 
 
+def read_eml(data: bytes) -> list[str]:
+    """The message first, then the text of each attached PDF, Word, Excel or text file."""
+    from email import policy
+    from email.parser import BytesParser
+
+    message = BytesParser(policy=policy.default).parsebytes(data)
+    head = "".join(f"{name}: {message.get(name)}\n" for name in ("From", "To", "Date", "Subject") if message.get(name))
+    body = message.get_body(preferencelist=("plain", "html"))
+    text = ""
+    if body is not None:
+        try:
+            text = body.get_content()
+        except (LookupError, ValueError):
+            text = ""
+        if body.get_content_subtype() == "html":
+            text = re.sub(r"(?is)<(script|style).*?</\1>", "", text)
+            text = re.sub(r"(?i)<(br|/p|/div|/tr|/li)[^>]*>", "\n", text)
+            text = unescape(re.sub(r"<[^>]+>", " ", text))
+    out = [f"{head}\n{text}"]
+    for attachment in list(message.iter_attachments())[:20]:
+        name = (attachment.get_filename() or "attachment").replace("\n", " ")
+        payload = attachment.get_payload(decode=True) or b""
+        suffix = name.lower().rsplit(".", 1)[-1]
+        try:
+            if suffix == "pdf":
+                found = "\n".join(p.extract_text() or "" for p in pdf_reader(payload).pages[:200])
+            elif suffix == "docx":
+                found = read_docx(payload)
+            elif suffix in ("xlsx", "xlsm"):
+                found = "\n".join("\t".join("" if v is None else str(v) for v in row) for rows in read_xlsx(payload).values() for row in rows)
+            elif suffix in ("txt", "csv"):
+                found = files.decode(payload)
+            else:
+                found = "(not read)"
+        except Exception as exc:
+            found = f"(could not read: {exc})"
+        out.append(f"[attachment: {name}]\n{found}")
+    return out
+
+
 def pages(path: str, first: int = 1, last: int | None = None) -> list[tuple[int, str]]:
     """(page number, text) for a PDF, Word, spreadsheet or text file in the project folder."""
     found = files.existing(path)
@@ -368,7 +408,9 @@ def pages(path: str, first: int = 1, last: int | None = None) -> list[tuple[int,
             (n, f"[sheet {name}]\n" + "\n".join("\t".join("" if v is None else str(v) for v in row) for row in rows))
             for n, (name, rows) in enumerate(read_xlsx(found.read_bytes()).items(), 1)
         ]
-    if suffix in (".txt", ".md", ".csv", ".tsv", ".xml", ".json", ".eml", ".log"):
+    if suffix == ".eml":
+        return list(enumerate(read_eml(found.read_bytes()), 1))
+    if suffix in (".txt", ".md", ".csv", ".tsv", ".xml", ".json", ".log"):
         text = files.decode(found.read_bytes())
         return [(n, chunk) for n, chunk in enumerate(text.split("\f"), 1)]
     raise ToolError(f"{found.name}: supported types are PDF, Word (.docx), Excel (.xlsx), CSV and text")

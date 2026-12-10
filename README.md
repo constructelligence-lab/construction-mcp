@@ -7,7 +7,11 @@ runs on your computer.
 
 **Guide:** [constructelligence.co/guides/construction-mcp-server/](https://constructelligence.co/guides/construction-mcp-server/) · More tools: [open-source construction tools](https://constructelligence.co/guides/open-source-construction-tools/)
 
-![tools](https://img.shields.io/badge/tools-45-1f6feb) ![prompts](https://img.shields.io/badge/prompts-10-1f6feb) ![editions](https://img.shields.io/badge/editions-offline%20%2B%20max-1f6feb) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-2ea043) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
+![tools](https://img.shields.io/badge/tools-51-1f6feb) ![prompts](https://img.shields.io/badge/prompts-10-1f6feb) ![editions](https://img.shields.io/badge/editions-offline%20%2B%20max-1f6feb) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-2ea043) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
+
+<p align="center">
+  <img src="assets/demo.gif" alt="Illustration with sample data: two schedule files go into the project folder, the question is what slipped and why, and the answer is that the finish slipped 10 working days because excavation finished 5 days late and footings grew from 10 to 15 days" width="100%">
+</p>
 
 ## What you can ask
 
@@ -19,6 +23,9 @@ runs on your computer.
 | "Who's actually cheapest?" | Bids leveled, with every exclusion and gap |
 | "What do I have to submit?" (specs) | A submittal register with section, paragraph and page |
 | "What do I lose if I miss it?" (contract) | Notice periods quoted by clause, dated from the event |
+| "What changed in this drawing set?" | Sheets added and removed, notes changed, a red and blue overlay |
+| "Who's sitting on our RFIs?" | Overdue items and days late by person |
+| "Whose insurance has lapsed? Who owes a lien waiver?" | Expired and expiring cover, payments with no waiver |
 | "How much do I order?" | Quantities, truck loads and bags, imperial or metric, with the working shown |
 
 ## Two editions
@@ -28,8 +35,8 @@ runs on your computer.
 | Everything in the table above | yes | yes |
 | Opens files | only folders you choose | only folders you choose |
 | Network | none | read-only Procore and Autodesk |
-| Creates files | no | Excel, Word, next month's pay app, updated XER (never overwrites) |
-| Tools | 45 | 54 |
+| Creates files | no | Excel, Word, your own pay app template filled, updated XER (never overwrites) |
+| Tools | 51 | 61 |
 
 Start with Offline. Move to Max when you want it to produce files or read your project system.
 
@@ -74,6 +81,8 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 
 - "Compare the baseline and update 1 schedules." The finish moved **10 working days**: excavation finished 5 days late and footings grew by 5.
 - "Check pay app 2 against pay app 1." **Concrete's previous amount does not carry forward** and **steel is billed over its value**.
+- "Collect the quotes in the quotes folder." One is an email, and its exclusions come out.
+- "Who is late on RFIs?" and "Whose insurance has lapsed?" (the sample dates are in spring 2026).
 - "Level the drywall bids." Birch quotes lowest, but **Apex is cheapest once Birch's exclusions are priced**.
 
 ## Tools
@@ -95,6 +104,7 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 | --- | --- |
 | `pay_app_check_file` | Read a pay application spreadsheet, recompute every line and total, and report arithmetic errors, over-billed lines and the payment due. |
 | `pay_app_compare` | This month against last month: previous amounts that do not carry forward, changed or new or removed lines, over-billing, and what was billed most. |
+| `bid_collect` | Read every sub quote in a folder (PDF, Word, .eml email with attachments, Excel, text) and pull out totals, line prices, alternates, inclusions, exclusions, qualifications and risky terms, ready for bid_level. |
 | `bid_level` | Compare subcontractor quotes on the same scope list: fill excluded or unstated items with a plug, rank on leveled totals, and flag gaps and outliers. |
 | `pay_application` | Check or build a progress payment from schedule of values lines: completed and stored to date, percent complete, balance to finish and retainage per line, and the summary (total earned less retainage, less previous certificates, current payment due, balance to finish including retainage). |
 | `change_order_markup` | Price a change order from direct costs (labor, material, equipment, subcontract) by applying labor burden, overhead, profit, subcontract markup, bond and insurance in a stated order, so the total is reproducible. |
@@ -112,9 +122,19 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 | `submittal_register` | Extract every submittal requirement from CSI-format spec files, with section, paragraph, type, quoted requirement and page. |
 | `contract_notices` | Find every clause with a time period (notices, claims, changes, payment, defects, termination), quoted with clause number and page, flagging those that can waive rights. |
 | `deadline_date` | The date N calendar or working days after an event, skipping your holidays, with the day to send by. |
+| `drawing_compare` | Which sheets were added or removed between two sets, and what text and notes changed on each sheet, matched by sheet number. |
+| `drawing_overlay` | An image of one sheet with removed linework in red and added in blue, so you can see what moved. |
 | `plan_quantities` | Written quantities (LF, SF, CY, EA and metric) in a drawing PDF's text, with page and context, and a sheet index. |
 | `pdf_markups` | Markups and takeoff measurements saved in a PDF by Bluebeam Revu or Acrobat, totalled by subject. |
 | `view_page` | Render one PDF page, or a cropped part of it, as an image you can see: drawings, scans, details and title blocks. |
+
+### Logs and compliance
+
+| Tool | What it does |
+| --- | --- |
+| `log_aging` | Who is late and by how long, from an RFI or submittal log export or from Procore or Autodesk records: overdue items, totals per responsible person, age bands and average turnaround. |
+| `compliance_expiry` | Expired and soon-to-expire insurance, from a vendor register (an 'expiry' column, or one per policy) or from certificate PDFs. |
+| `lien_waiver_check` | From a payment and waiver register: payments made without a waiver or with only a conditional one, and amounts at risk by vendor. |
 
 ### Takeoff
 
@@ -158,6 +178,7 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 | Tool | What it does |
 | --- | --- |
 | `schedule_update_xer` | Copy a .xer with actual dates, percent complete and remaining durations filled in for named activities. |
+| `pay_app_fill_template` | Make next month's application inside the user's own Excel layout: roll this period into previous, enter new progress by line, set header cells. |
 | `pay_app_next_month` | Write a new .xlsx continuation sheet with this month rolled into 'previous', live formulas, and an empty 'This period' column. |
 | `save_document` | Write a new .docx in the project folder: daily report, RFI, notice letter, meeting minutes, schedule narrative. |
 | `save_spreadsheet` | Write a new .xlsx in the project folder: submittal register, bid leveling sheet, takeoff, action log. |
@@ -204,7 +225,7 @@ simulated replies, **not yet against live accounts**.
 - **No measuring from drawings.** It reads written quantities and saved markups, and lets the assistant look at pages.
   For scale takeoff see [open-takeoff](https://github.com/constructelligence-lab/open-takeoff); for change order
   tracking, [OpenChangeOrder](https://github.com/constructelligence-lab/openchangeorder).
-- **No `.mpp`, `.xls` or scanned-text OCR.** Save as MS Project XML or `.xlsx`.
+- **No `.mpp`, `.xls`, Outlook `.msg` or OCR.** Save as MS Project XML, `.xlsx` or `.eml`.
 - **No writing to Procore or Autodesk.**
 
 ## Security
