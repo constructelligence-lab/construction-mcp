@@ -1,0 +1,13 @@
+SECTION 03 30 00 - CAST-IN-PLACE CONCRETE
+PART 1 - GENERAL
+1.1 SUMMARY
+A. Cast-in-place concrete.
+1.2 ACTION SUBMITTALS
+A. Product Data: For each type of product.
+B. Design Mixtures: For each concrete mix.
+C. Shop Drawings: For steel reinforcement, showing placing and bending.
+1.3 INFORMATIONAL SUBMITTALS
+A. Material Certificates: For cement and aggregates.
+B. Field quality-control test reports.
+PART 2 - PRODUCTS
+END OF SECTION 03 30 00

@@ -8,14 +8,16 @@ from __future__ import annotations
 
 import csv
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from . import files
+from .common import holidays as _holidays, iso_date
 from .protocol import ToolError
-from .schedule import RELATIONSHIPS, open_ends, run_cpm, workday
+from .schedule import RELATIONSHIPS, WEEK, open_ends, run_cpm, workday
 
 DATA = Path(__file__).resolve().parent / "data"
 SOURCE = "construction-data (CC BY 4.0, Constructelligence): https://github.com/constructelligence-lab/construction-data"
@@ -29,9 +31,44 @@ LINEAR_CATEGORIES = {"Length", "Area", "Volume", "Weight", "Mass per area", "Pre
 # --------------------------------------------------------------------------- helpers
 
 @lru_cache(maxsize=None)
-def _rows(name: str) -> tuple[dict[str, str], ...]:
+def _bundled(name: str) -> tuple[dict[str, str], ...]:
     with (DATA / name).open(newline="", encoding="utf-8") as handle:
         return tuple(csv.DictReader(handle))
+
+
+_company_tables: set[str] = set()
+
+
+def _disclose(handler):
+    """Say so whenever a number came from the folder's own tables, so a planted or stale file cannot pass unnoticed."""
+
+    def run(args: dict[str, Any]) -> dict[str, Any]:
+        _company_tables.clear()
+        out = handler(args)
+        if _company_tables:
+            out["used_company_data"] = sorted(f"company-data/{n}" for n in _company_tables)
+        return out
+
+    return run
+
+
+def _rows(name: str) -> tuple[dict[str, str], ...]:
+    """The firm's own table, if a project folder holds company-data/<name> with the same columns, else ours."""
+    for root in files.roots():
+        own = root / "company-data" / name
+        if own.is_file():
+            try:
+                resolved = files.existing(str(own))
+                with resolved.open(newline="", encoding="utf-8-sig") as handle:
+                    rows = tuple(csv.DictReader(handle))
+            except (OSError, UnicodeError, csv.Error) as exc:
+                raise ToolError(f"could not read your company-data/{name}: {exc}") from None
+            missing = set(_bundled(name)[0]) - set(rows[0] if rows else {})
+            if missing:
+                raise ToolError(f"your company-data/{name} is missing columns: {', '.join(sorted(missing))}")
+            _company_tables.add(name)
+            return rows
+    return _bundled(name)
 
 
 def _text(args: dict[str, Any], key: str, required: bool = True) -> str:
@@ -206,6 +243,7 @@ def concrete_volume(args: dict[str, Any]) -> dict[str, Any]:
         out["waste_percent_range"] = [float(low), float(high)]
         out["order_volume_cy_range"] = [_round(cubic_yards * (1 + low / 100), 2), _round(cubic_yards * (1 + high / 100), 2)]
         out["waste_drivers"] = row["drivers"]
+    out["working"] = f"{length} ft x {width} ft x {depth_in} in / 12 x {count} = {_round(cubic_feet)} CF; / 27 = {_round(cubic_yards)} CY"
     out["note"] = (
         "Neat volume of a rectangular element (slab, footing, wall). Actual thickness varies with subgrade and "
         "formwork; round the order up to the supplier's increment. " + PLANNING_NOTE
@@ -376,6 +414,7 @@ def rebar_weight(args: dict[str, Any]) -> dict[str, Any]:
     pounds = per_ft * length * count
     low, high = _waste("Reinforcing steel")
     return {
+        "working": f"{per_ft} lb/ft x {length} ft x {count} bars",
         "bar": f"#{int(size)}",
         "lb_per_ft": float(per_ft),
         "total_length_ft": _round(length * count, 1),
@@ -404,6 +443,7 @@ def masonry_units(args: dict[str, Any]) -> dict[str, Any]:
     units = net * per_sf
     low, high = _waste(waste_name)
     return {
+        "working": f"({area} - {openings}) SF x {per_sf} units per SF",
         "unit": label,
         "net_wall_area_sf": _round(net, 1),
         "units_per_sf": float(per_sf),
@@ -423,6 +463,7 @@ def asphalt_tonnage(args: dict[str, Any]) -> dict[str, Any]:
     tons = area_sy * thickness * _material_factor("ASPHALT_SY_IN")
     low, high = _waste("Asphalt concrete")
     return {
+        "working": f"{area_sf} SF / 9 x {thickness} in x {_material_factor('ASPHALT_SY_IN')} tons per SY-in",
         "area_sy": _round(area_sy, 1),
         "compacted_thickness_in": float(thickness),
         "tons_neat": _round(tons, 1),
@@ -480,13 +521,39 @@ def critical_path(args: dict[str, Any]) -> dict[str, Any]:
             "duration": _number(item, "duration"),
             "preds": [_predecessor(p, key) for p in preds],
         }
-    cpm = run_cpm(acts)
-    es, ef, lf, finish, order = cpm["es"], cpm["ef"], cpm["lf"], cpm["finish"], cpm["order"]
-
     start_text = _text(args, "start_date", required=False)
+    names = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    week_raw = args.get("work_days")
+    if week_raw is not None and (not isinstance(week_raw, list) or not week_raw or any(str(d)[:3].lower() not in names for d in week_raw)):
+        raise ToolError("'work_days' must be a list such as ['mon','tue','wed','thu','fri','sat']")
+    week = frozenset(names.index(str(d)[:3].lower()) for d in week_raw) if week_raw else WEEK
+    off = _holidays(args)
     workdays_only = args.get("workdays_only", True)
     if not isinstance(workdays_only, bool):
         raise ToolError("'workdays_only' must be true or false")
+    # date constraints become day offsets from the start
+    start_at: dict[str, Decimal] = {}
+    finish_by: dict[str, Decimal] = {}
+    for item in raw:
+        key = _text(item, "id")
+        for field, target in (("start_no_earlier_than", start_at), ("finish_no_later_than", finish_by)):
+            day = iso_date(item, field, required=False)
+            if day is None:
+                continue
+            if not start_text:
+                raise ToolError("date constraints need a project 'start_date'")
+            first = workday(iso_date(args, "start_date"), 0, workdays_only, week, off)
+            offset, cursor = 0, first
+            while cursor < day and offset < 5000:
+                offset += 1
+                cursor = workday(cursor + timedelta(days=1), 0, workdays_only, week, off)
+            if field == "finish_no_later_than":
+                # finishing on that day means a late finish at the end of it
+                offset = offset + 1 if cursor == day else offset
+            target[key] = Decimal(offset)
+    cpm = run_cpm(acts, start_at or None, finish_by or None)
+    es, ef, lf, finish, order = cpm["es"], cpm["ef"], cpm["lf"], cpm["finish"], cpm["order"]
+
     start_day = None
     if start_text:
         try:
@@ -517,9 +584,9 @@ def critical_path(args: dict[str, Any]) -> dict[str, Any]:
             "critical": total <= 0,
         }
         if start_day is not None:
-            row["start_date"] = workday(start_day, int(es[k]), workdays_only).isoformat()
+            row["start_date"] = workday(start_day, int(es[k]), workdays_only, week, off).isoformat()
             last = int(ef[k]) - 1 if a["duration"] > 0 else int(ef[k])
-            row["finish_date"] = workday(start_day, last, workdays_only).isoformat()
+            row["finish_date"] = workday(start_day, last, workdays_only, week, off).isoformat()
         rows.append(row)
 
     open_starts, open_finishes = open_ends(acts, cpm["succs"])
@@ -538,13 +605,13 @@ def critical_path(args: dict[str, Any]) -> dict[str, Any]:
         "activities": rows,
         "warnings": warnings,
         "note": (
-            "Durations, lags and float are in the units you gave (normally working days); day 0 is the start. No calendars, "
-            "constraints or resource limits are applied: check the result in your scheduling software."
+            "Durations, lags and float are in the units you gave (normally working days); day 0 is the start. One calendar "
+            "applies to every activity and there are no resource limits: check the result in your scheduling software."
         ),
     }
     if start_day is not None:
-        out["finish_date"] = workday(start_day, max(int(finish) - 1, 0), workdays_only).isoformat()
-        out["calendar"] = "Monday to Friday, no holidays" if workdays_only else "every calendar day"
+        out["finish_date"] = workday(start_day, max(int(finish) - 1, 0), workdays_only, week, off).isoformat()
+        out["calendar"] = f"{', '.join(names[d] for d in sorted(week))}; {len(off)} holiday(s)" if workdays_only else "every calendar day"
     return out
 
 
@@ -870,6 +937,8 @@ TOOLS: list[dict[str, Any]] = [
                             "id": {"type": "string"},
                             "name": {"type": "string"},
                             "duration": {"type": "number", "minimum": 0, "description": "Working days; 0 for a milestone"},
+                            "start_no_earlier_than": {"type": "string", "format": "date"},
+                            "finish_no_later_than": {"type": "string", "format": "date"},
                             "predecessors": {
                                 "type": "array",
                                 "description": "Ids (finish-to-start, no lag) or objects such as {\"id\": \"A\", \"type\": \"SS\", \"lag\": 2}",
@@ -895,6 +964,8 @@ TOOLS: list[dict[str, Any]] = [
                 "start_date": {"type": "string", "format": "date", "description": "Optional ISO start date; needs whole-day durations"},
                 "workdays_only": {"type": "boolean", "default": True, "description": "Count Monday to Friday only when giving dates"},
                 "near_critical_days": {"type": "number", "minimum": 0, "default": 5},
+                "work_days": {"type": "array", "items": {"type": "string"}, "description": "Defaults to mon-fri"},
+                "holidays": {"type": "array", "items": {"type": "string", "format": "date"}},
             },
             ["activities"],
         ),
@@ -973,6 +1044,9 @@ HANDLERS = {
     "pay_application": pay_application,
     "change_order_markup": change_order_markup,
 }
+
+
+HANDLERS = {name: _disclose(handler) for name, handler in HANDLERS.items()}
 
 
 DATASETS = {

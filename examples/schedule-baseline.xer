@@ -1,0 +1,23 @@
+ERMHDR	19.12
+%T	PROJECT
+%F	proj_id	proj_short_name	last_recalc_date	plan_end_date
+%R	1	TOWER	2026-03-02 00:00	2026-05-01 00:00
+%T	CALENDAR
+%F	clndr_id	day_hr_cnt
+%R	1	8
+%T	TASK
+%F	task_id	proj_id	clndr_id	task_code	task_name	task_type	status_code	target_drtn_hr_cnt	remain_drtn_hr_cnt	total_float_hr_cnt	early_start_date	early_end_date	act_start_date	act_end_date	phys_complete_pct
+%R	10	1	1	A1000	Mobilise	TT_Task	TK_NotStart	40	40	0	2026-03-02	2026-03-06			0
+%R	11	1	1	A1010	Excavate	TT_Task	TK_NotStart	80	80	0	2026-03-09	2026-03-20			0
+%R	12	1	1	A1020	Footings	TT_Task	TK_NotStart	80	80	0	2026-03-23	2026-04-03			0
+%R	13	1	1	A1030	Underground plumbing	TT_Task	TK_NotStart	40	40	40	2026-03-23	2026-03-27			0
+%R	14	1	1	A1040	Slab on grade	TT_Task	TK_NotStart	40	40	0	2026-04-06	2026-04-10			0
+%R	15	1	1	A1050	Structural steel	TT_Task	TK_NotStart	120	120	0	2026-04-13	2026-05-01			0
+%T	TASKPRED
+%F	task_id	pred_task_id	pred_type	lag_hr_cnt
+%R	11	10	PR_FS	0
+%R	12	11	PR_FS	0
+%R	13	11	PR_FS	0
+%R	14	12	PR_FS	0
+%R	14	13	PR_FS	0
+%R	15	14	PR_FS	0

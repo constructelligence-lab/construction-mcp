@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "construction-max": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp",
+        "construction-mcp",
+        "--edition",
+        "max",
+        "--folder",
+        "${CLAUDE_PROJECT_DIR:-.}"
+      ],
+      "env": {
+        "PROCORE_CLIENT_ID": "${PROCORE_CLIENT_ID:-}",
+        "PROCORE_CLIENT_SECRET": "${PROCORE_CLIENT_SECRET:-}",
+        "PROCORE_COMPANY_ID": "${PROCORE_COMPANY_ID:-}",
+        "PROCORE_ENVIRONMENT": "${PROCORE_ENVIRONMENT:-}",
+        "PROCORE_ACCESS_TOKEN": "${PROCORE_ACCESS_TOKEN:-}",
+        "APS_CLIENT_ID": "${APS_CLIENT_ID:-}",
+        "APS_CLIENT_SECRET": "${APS_CLIENT_SECRET:-}",
+        "APS_ACCESS_TOKEN": "${APS_ACCESS_TOKEN:-}"
+      }
+    }
+  }
+}

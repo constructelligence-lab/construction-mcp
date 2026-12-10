@@ -1,4 +1,4 @@
-# Security policy
+# Security
 
 ## Reporting a vulnerability
 
@@ -9,6 +9,36 @@ and include what you found, how to reproduce it and what you think the impact is
 We aim to acknowledge reports within a week. This is a small open source project: there is no bug bounty and
 no guaranteed fix time, but reports are taken seriously and credited if you wish.
 
-## Scope
+## What each edition can do
 
-This project is code that runs on your machine; reports about unsafe handling of input, file access or network use are in scope.
+| | Offline (default) | Max |
+| --- | --- | --- |
+| Open files | only in folders you choose | only in folders you choose |
+| Create files | no | new files only, never overwrites or deletes |
+| Network | no network code is loaded; not in the bundle | read-only calls to Procore and Autodesk |
+
+## Protections
+
+- **Files.** Nothing is readable until you name a folder. Paths are resolved, symlinks included, and must stay
+  inside it. Hidden files and folders are never opened. Your whole home folder or drive cannot be chosen.
+- **Writing.** New files only. `company-data/`, which can change calculator results, cannot be written, and
+  results say when a number came from it.
+- **Hostile documents.** XML with a DOCTYPE or entities is refused, unpacked size and file size are capped, and
+  text written to Excel is stored as text, never as a formula.
+- **Connectors.** Fixed hosts over HTTPS, redirects refused, `GET` only apart from sign-in and Autodesk's RFI
+  search. Credentials stay out of results, errors and logs.
+- **HTTP mode.** Binds to this machine by default; origin checks, size and rate limits. Serving project folders or
+  the max edition requires a token.
+- **Audit.** Each tool call is logged to stderr with the file it touched, never its contents.
+- **Tested.** `tests/test_tools.py` tries the escapes above. CI actions are pinned to commits.
+
+## Limits you should know
+
+- **Prompt injection.** A PDF, spreadsheet or Procore record can contain text written to steer an AI. The server
+  tells the assistant to treat it as data, but cannot guarantee it will. Keep your client's tool approval on,
+  especially in Max, and open documents from strangers in a folder of their own.
+- **Your AI provider.** The offline edition sends nothing anywhere itself, but what a tool returns goes into your
+  conversation with whichever AI assistant you use.
+- **Shared HTTP server.** Everyone with the token sees the same folders and the same Procore and Autodesk access.
+  It is not per-user sign-in. Put it behind HTTPS.
+- **Dependencies.** PDF reading uses `pypdf`, `pypdfium2` and `Pillow`, which parse untrusted files. Keep up to date.

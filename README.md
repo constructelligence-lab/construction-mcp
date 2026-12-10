@@ -2,153 +2,215 @@
 
 <!-- mcp-name: io.github.constructelligence-lab/construction-mcp -->
 
-**Guide, real calls and install:** [constructelligence.co/guides/construction-mcp-server/](https://constructelligence.co/guides/construction-mcp-server/) · More tools: [open-source construction tools](https://constructelligence.co/guides/open-source-construction-tools/)
+**Ask your AI to check the schedule, the pay app, the bids, the spec and the contract.** Free, open source (MIT),
+runs on your computer.
 
-**construction-mcp** is a free, open source (MIT) construction MCP server: a small, offline [Model Context Protocol](https://modelcontextprotocol.io) server for Claude Desktop, Claude Code, Cursor, VS Code and any MCP client. It gives an AI assistant
-construction reference data and calculators it would otherwise guess at: cost codes, construction terms, waste
-factors, pay units, the typical trade sequence, cost and schedule metrics, unit conversions, and calculators for
-concrete, rebar, masonry, asphalt, earthwork, earned value, retainage and markup versus margin. It also runs the
-arithmetic models most often get wrong: a **critical path** pass over your activities, **pay application** totals
-and **change order** markups. And it reads project records in the open
-[construction schema](https://github.com/constructelligence-lab/construction-schema): it validates them and follows
-the links from an RFI to the change order and the costs behind it.
+**Guide:** [constructelligence.co/guides/construction-mcp-server/](https://constructelligence.co/guides/construction-mcp-server/) · More tools: [open-source construction tools](https://constructelligence.co/guides/open-source-construction-tools/)
 
-It is one Python file tree with **no dependencies, no outbound network access and no accounts**. The data ships
-with it. Run it locally over stdio, or [host it at a URL](#host-it-online) for a team or for claude.ai.
+![tools](https://img.shields.io/badge/tools-45-1f6feb) ![prompts](https://img.shields.io/badge/prompts-10-1f6feb) ![editions](https://img.shields.io/badge/editions-offline%20%2B%20max-1f6feb) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-2ea043) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
 
-![tools](https://img.shields.io/badge/tools-21-1f6feb) ![prompts](https://img.shields.io/badge/prompts-5-1f6feb) ![datasets](https://img.shields.io/badge/datasets-8-1f6feb) ![dependencies](https://img.shields.io/badge/dependencies-none-2ea043) ![outbound network](https://img.shields.io/badge/outbound%20network-none-2ea043) ![transports](https://img.shields.io/badge/transports-stdio%20%2B%20HTTP-1f6feb) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
+## What you can ask
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/tools-dark.svg">
-    <img src="assets/tools-light.svg" alt="construction-mcp has 21 tools in four groups: reference lookups, calculators, schedule and money, and project records" width="100%">
-  </picture>
-</p>
-
-## Tools
-
-**Reference lookups**
-
-| Tool | Ask it things like | Returns |
-| --- | --- | --- |
-| `lookup_cost_code` | "What cost code for slab on grade?" "List division 09" | Code, description, CSI division, cost type, unit, notes |
-| `define_term` | "What is retainage?" "What does AHJ mean?" | Glossary definitions from contract, cost control, field, safety and finance |
-| `waste_factor` | "What waste should I carry on tile?" | Planning low and high percent, basis, and what drives it |
-| `pay_unit` | "How is bulk excavation paid?" | Pay unit, measurement basis and usual exclusions |
-| `trade_sequence` | "What comes before drywall?" | Trade, activity, predecessor, duration driver and the constraint that usually bites |
-| `metric_formula` | "How is TCPI calculated?" | Formula, inputs, interpretation and caveats |
-| `convert_units` | "Convert 2 M3 to CY" "450 PSF in KSF" | The result, factor and notes. Refuses conversions that need more information, such as LF to SF |
-
-**Calculators**
-
-| Tool | Ask it things like | Returns |
-| --- | --- | --- |
-| `concrete_volume` | "40 by 30 slab, 6 inches thick" | Neat CF and CY, and order CY with a given waste or the planning range |
-| `rebar_weight` | "100 #5 bars at 20 feet" | Pounds and tons, with the waste range |
-| `masonry_units` | "1,000 SF of CMU wall with 80 SF of openings" | Units neat and with waste |
-| `asphalt_tonnage` | "9,000 SF paved at 3 inches" | Tons neat and with waste |
-| `earthwork_volume` | "1,000 bank yards of clay: how much to haul?" | Loose and compacted volume ranges |
-| `earned_value` | "BAC 1M, EV 400k, AC 450k, PV 500k" | CV, SV, CPI, SPI, two EACs, ETC, VAC and TCPI, with warnings when it is too early to trust them |
-| `retainage` | "10% retainage on 500k billed, 380k already paid" | Retainage held and outstanding, and the amount due |
-| `markup_margin` | "Cost 100,000 at 20% markup: what's my margin?" | Price, profit, markup and margin |
-
-**Schedule and money**
-
-| Tool | Ask it things like | Returns |
-| --- | --- | --- |
-| `critical_path` | "Here are my 40 activities and their logic: what's critical?" | Duration, the driving path, near-critical work, early and late dates, total and free float, dates on a Monday to Friday calendar, and warnings for loops, open ends and leads. Handles FS, SS, FF and SF links with lags |
-| `pay_application` | "Check this pay app: 10% retainage, 5% on stored materials" | Per line: completed and stored, percent, balance and retainage. Summary: earned less retainage, less previous certificates, payment due, balance to finish. Flags lines billed over their scheduled value |
-| `change_order_markup` | "Labor 10k with 35% burden, sub 20k at 5%, 10 and 10 OH&P, 1% bond" | The line-by-line build-up in a stated order, the total and the effective markup on direct cost |
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/critical-path-dark.svg">
-    <img src="assets/critical-path-light.svg" alt="A six-activity network with the critical path A, B, D, F highlighted at 14 days, and 4 days of float on the other two activities, as returned by the critical_path tool" width="100%">
-  </picture>
-</p>
-
-**Project records** in the [construction schema](https://github.com/constructelligence-lab/construction-schema)
-
-| Tool | Ask it things like | Returns |
-| --- | --- | --- |
-| `schema_describe` | "What fields does a change order have?" | The 17 entities, or one entity's fields, allowed values and what links to it |
-| `records_validate` | "Check these records before I load them" | Findings with check codes: missing or mistyped fields, duplicate ids, broken or cross-project links, values read from documents or by models without a confidence |
-| `records_trace` | "What came of RFI-011?" | The linked records in both directions (spec sections, submittals, change events, change orders, costs, pay applications), a tree, and a Markdown brief with the source of every record |
-
-The records come in with the call; the server keeps nothing. To turn CSV exports into records, use `cschema convert`
-in the construction-schema repository.
-
-Every tool is read-only. The reference and calculator tools tell the model their results are planning values to be
-checked against your own data.
-
-## Prompts
-
-Five workflows that clients such as Claude Desktop and Claude Code offer as slash commands. Each one tells the
-model what to produce and which tools to use for the numbers.
-
-| Prompt | What it does |
+| You say | You get |
 | --- | --- |
-| `draft_rfi` | Turns a field question or a document conflict into a clear, single-issue RFI with references, impact and a needed-by date |
-| `check_pay_application` | Recomputes a pay application and flags over-billed lines, front-loading, stored materials without backup, and retainage that doesn't match the terms |
-| `review_change_order` | Recomputes the markups, checks them against the contract terms and lists what is missing or unsupported |
-| `schedule_review` | Finds the critical path and near-critical work, and suggests up to three logic fixes |
-| `quantity_takeoff` | Turns a described scope into quantities with waste and pay units, as a table |
+| "Is this schedule any good?" (P6 `.xer` or MS Project XML) | DCMA 14-point check, driving path, bad statusing |
+| "What slipped since last month, and why?" | Days the finish moved and the activities that drove it |
+| "Did the sub overbill?" (Excel pay apps) | Arithmetic errors, previous amounts that don't carry forward, lines over value |
+| "Who's actually cheapest?" | Bids leveled, with every exclusion and gap |
+| "What do I have to submit?" (specs) | A submittal register with section, paragraph and page |
+| "What do I lose if I miss it?" (contract) | Notice periods quoted by clause, dated from the event |
+| "How much do I order?" | Quantities, truck loads and bags, imperial or metric, with the working shown |
 
-## Resources
+## Two editions
 
-The eight datasets behind the tools are also exposed as read-only MCP resources
-(`construction-reference://data/<name>.csv`), so a client can attach a whole table to a conversation: cost codes,
-glossary, waste factors, earthwork factors, unit conversions, pay units, trade sequence and metric formulas. So is the
-schema (`construction-reference://schema/entities.csv` and `fields.csv`). Only these bundled files can be read.
+| | **Offline** | **Max** |
+| --- | --- | --- |
+| Everything in the table above | yes | yes |
+| Opens files | only folders you choose | only folders you choose |
+| Network | none | read-only Procore and Autodesk |
+| Creates files | no | Excel, Word, next month's pay app, updated XER (never overwrites) |
+| Tools | 45 | 54 |
 
-## What it does not do
-
-- **No outbound network.** It never makes a request to anything. By default it talks only to the application that
-  launched it, over standard input and output; in HTTP mode it listens on the port you give it and still calls
-  nothing. A test fails the build if network client code appears.
-- **No connections.** It does not connect to any accounting, project management or scheduling system, to any
-  Constructelligence product or server, or to anything else.
-- **No files, no memory.** It reads only its own bundled data. It does not read your files, write anything, or
-  keep anything between calls.
-- **No advice.** Waste factors, swell factors and unit weights are planning ranges. Your own history, your
-  suppliers and your engineers beat any table.
+Start with Offline. Move to Max when you want it to produce files or read your project system.
 
 ## Install
 
-**Quickest, with [uv](https://docs.astral.sh/uv/):** no clone needed.
+### Claude Desktop (no terminal)
 
-```bash
-claude mcp add construction-reference -- uvx --from git+https://github.com/constructelligence-lab/construction-mcp construction-mcp
+1. Download `construction-mcp-*.mcpb` (Offline) or `construction-mcp-max-*.mcpb` from the
+   [latest release](https://github.com/constructelligence-lab/construction-mcp/releases/latest).
+2. Double-click it and press **Install**.
+3. In its settings, choose your **project folder**.
+
+### Claude Code
+
+```
+/plugin marketplace add constructelligence-lab/construction-mcp
+/plugin install construction@constructelligence
 ```
 
-**Or clone it.** Python 3.9 or later is all it needs.
+Use `construction-max@constructelligence` for Max. Both need [uv](https://docs.astral.sh/uv/).
 
-```bash
-git clone https://github.com/constructelligence-lab/construction-mcp.git
-```
-
-Then add it to your MCP client. Replace the path with where you cloned it.
-
-**Claude Code**
-
-```bash
-claude mcp add construction-reference -- python3 /path/to/construction-mcp/server.py
-```
-
-**Claude Desktop and other clients** that take a JSON configuration:
+### Cursor, VS Code and other clients
 
 ```json
 {
   "mcpServers": {
-    "construction-reference": {
-      "command": "python3",
-      "args": ["/path/to/construction-mcp/server.py"]
+    "construction": {
+      "command": "uvx",
+      "args": ["--from", "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp",
+               "construction-mcp", "--folder", "/path/to/your/project"]
     }
   }
 }
 ```
 
-Nothing is installed system-wide, and removing it is deleting the folder and that entry.
+Add `"--edition", "max"` for Max. Without uv: clone the repository and run `python3 server.py --folder /path`
+(Python 3.9 or later; everything except PDF reading works with nothing installed).
+
+## Try it with the sample project
+
+Point the folder at [`examples/`](examples/) (made-up data) and ask:
+
+- "Compare the baseline and update 1 schedules." The finish moved **10 working days**: excavation finished 5 days late and footings grew by 5.
+- "Check pay app 2 against pay app 1." **Concrete's previous amount does not carry forward** and **steel is billed over its value**.
+- "Level the drywall bids." Birch quotes lowest, but **Apex is cheapest once Birch's exclusions are priced**.
+
+## Tools
+
+### Schedules
+
+| Tool | What it does |
+| --- | --- |
+| `schedule_check` | Open a P6 .xer or MS Project .xml and assess it: DCMA 14-point check, driving path, lowest float, forecast finish, and whether the update was statused properly (out-of-sequence progress, bad dates). |
+| `schedule_compare` | What changed between two versions: how far the finish moved, likely drivers, slipped activities, float erosion, critical path changes, added and removed activities, and edits to logic, durations, constraints and actual dates. |
+| `schedule_trend` | Finish date, completion, critical and negative-float counts across a series of updates, ordered by data date. |
+| `schedule_activities` | Search activities by words, status or date window (for a lookahead), with dates, float, predecessors and successors. |
+| `schedule_costs` | Budget, earned value, actual cost, CPI and estimate at completion from a cost-loaded schedule, by WBS. |
+| `critical_path` | Run a critical path method forward and backward pass over a list of activities with durations and predecessors (FS, SS, FF or SF, with lags). |
+
+### Pay applications, bids and cost
+
+| Tool | What it does |
+| --- | --- |
+| `pay_app_check_file` | Read a pay application spreadsheet, recompute every line and total, and report arithmetic errors, over-billed lines and the payment due. |
+| `pay_app_compare` | This month against last month: previous amounts that do not carry forward, changed or new or removed lines, over-billing, and what was billed most. |
+| `bid_level` | Compare subcontractor quotes on the same scope list: fill excluded or unstated items with a plug, rank on leveled totals, and flag gaps and outliers. |
+| `pay_application` | Check or build a progress payment from schedule of values lines: completed and stored to date, percent complete, balance to finish and retainage per line, and the summary (total earned less retainage, less previous certificates, current payment due, balance to finish including retainage). |
+| `change_order_markup` | Price a change order from direct costs (labor, material, equipment, subcontract) by applying labor burden, overhead, profit, subcontract markup, bond and insurance in a stated order, so the total is reproducible. |
+| `earned_value` | From budget at completion, earned value and actual cost (and optionally planned value), compute cost and schedule variance, CPI, SPI, two estimates at completion, ETC, VAC and TCPI, with warnings when the numbers are not yet meaningful. |
+| `retainage` | Retainage held, released and outstanding on work billed to date, and optionally the amount due this application after previous payments. |
+| `markup_margin` | From a cost and either a markup percent or a margin percent, compute the price, the profit and the other percentage. |
+
+### Specs, contracts and drawings
+
+| Tool | What it does |
+| --- | --- |
+| `list_files` | The folders the user opened to this server and the files in them. |
+| `read_document` | Text of a PDF, Word, Excel, CSV or text file, by page. |
+| `search_documents` | Find words across specs, contracts, minutes and logs in the project folder, with file, page and snippet to cite. |
+| `submittal_register` | Extract every submittal requirement from CSI-format spec files, with section, paragraph, type, quoted requirement and page. |
+| `contract_notices` | Find every clause with a time period (notices, claims, changes, payment, defects, termination), quoted with clause number and page, flagging those that can waive rights. |
+| `deadline_date` | The date N calendar or working days after an event, skipping your holidays, with the day to send by. |
+| `plan_quantities` | Written quantities (LF, SF, CY, EA and metric) in a drawing PDF's text, with page and context, and a sheet index. |
+| `pdf_markups` | Markups and takeoff measurements saved in a PDF by Bluebeam Revu or Acrobat, totalled by subject. |
+| `view_page` | Render one PDF page, or a cropped part of it, as an image you can see: drawings, scans, details and title blocks. |
+
+### Takeoff
+
+| Tool | What it does |
+| --- | --- |
+| `concrete_volume` | Neat and order volume of concrete for rectangular slabs, footings or walls, in cubic feet and cubic yards. |
+| `concrete_order` | Truck loads, the size of the last load, and bag count for a concrete volume (CY or m3). |
+| `rebar_weight` | Weight of US reinforcing bars (#3 to #11) from bar size, length and count, in pounds and tons, with the planning waste range. |
+| `rebar_grid` | Bars each way, laps, total length, weight and stock bars for a slab mat. |
+| `masonry_units` | Number of 8x8x16 CMU or modular brick for a single-wythe wall area, less openings, with the planning waste range. |
+| `asphalt_tonnage` | Tons of hot-mix asphalt for a paved area and compacted thickness, with the planning waste range. |
+| `earthwork_volume` | Convert a bank (in-place) volume of soil to loose (hauled) and compacted volumes, as ranges, for common earth, sand and gravel, clay, silty clay, blasted rock, topsoil or crushed stone. |
+| `aggregate_order` | Volume, tons and truck loads for gravel, crushed stone, sand, topsoil or fill, from a volume or an area and depth (SF and inches, or m2 and mm). |
+| `roofing` | Slope factor, roof area, squares, bundles and underlayment from plan area and pitch. |
+| `board_feet` | Board feet, and cost if priced, for a lumber list. |
+| `fence` | Posts, rails, pickets and post-hole concrete for a fence run. |
+| `metric_quantities` | Metric takeoff for concrete (m, mm), rebar (mm diameter), blockwork or brickwork (UK/Irish unit sizes) and asphalt. |
+| `convert_units` | Convert between common construction units: LF/FT/M, SF/SY/SQ/ACRE/M2, CF/CY/M3/GAL, LB/TON/TONNE, PSI/FT_HEAD, PSF/KSF, PCF/KG_M3, KWH/BTU, HP/W, TON_REFRIG/BTU_HR. Refuses conversions that need more information, such as LF to SF. |
+
+### Reference
+
+| Tool | What it does |
+| --- | --- |
+| `lookup_cost_code` | Search a starter construction cost code list (about 140 codes, mapped to CSI divisions) by scope words or by division. |
+| `define_term` | Look up a construction term or abbreviation (e.g. 'retainage', 'RFI', 'AHJ') in a glossary of contract, cost control, field, safety and finance terms. |
+| `waste_factor` | Planning waste range (low and high percent) for a construction material, with its basis and the drivers that push it up or down. |
+| `pay_unit` | The typical pay unit and measurement basis for a scope item (for example bulk excavation is paid by the CY, bank measure), with what is usually excluded. |
+| `trade_sequence` | A typical commercial building sequence: each step's trade, activity, usual predecessor, what drives its duration, and the constraint that usually delays it. |
+| `metric_formula` | The formula, inputs, interpretation and caveats for a cost or schedule metric: CPI, SPI, EAC, TCPI, over/under billing, DSO, float consumed and others. |
+
+### Project records
+
+| Tool | What it does |
+| --- | --- |
+| `schema_describe` | The construction schema's entities (project, RFI, submittal, change event, change order, commitment, budget line, cost line, billing, schedule activity, daily log, observation, punch item, asset and more), or one entity's fields, allowed values and the links that point at it. |
+| `records_validate` | Check construction project records against the schema: required fields, types, allowed values, duplicate ids, broken or cross-project links, provenance (a value read from a document or by a model must carry a confidence), classification codes and date order. |
+| `records_trace` | Follow the links from one record in both directions: from an RFI to the spec sections it cites, the submittals and assets on them, the change events the answer raised, the change orders that priced them and the costs and pay applications behind those. |
+
+### Max edition only
+
+| Tool | What it does |
+| --- | --- |
+| `schedule_update_xer` | Copy a .xer with actual dates, percent complete and remaining durations filled in for named activities. |
+| `pay_app_next_month` | Write a new .xlsx continuation sheet with this month rolled into 'previous', live formulas, and an empty 'This period' column. |
+| `save_document` | Write a new .docx in the project folder: daily report, RFI, notice letter, meeting minutes, schedule narrative. |
+| `save_spreadsheet` | Write a new .xlsx in the project folder: submittal register, bid leveling sheet, takeoff, action log. |
+| `connection_status` | Which of Procore and Autodesk are set up. |
+| `procore_list` | Read records from Procore: companies, projects, rfis, submittals, change_events, prime_change_orders, commitment_change_orders, subcontracts, requisitions, payment_applications, direct_costs, punch_items, observations, meetings, manpower_logs, work_logs, drawing_revisions, schedule_tasks. |
+| `procore_get` | GET any other Procore REST path, for example one record's detail. |
+| `autodesk_list` | Read records from Autodesk Construction Cloud / Forma: hubs, projects, issues, rfis, submittals, forms, budgets, contracts, folders, folder_contents. |
+| `autodesk_get` | GET any other Autodesk Platform Services path under /construction, /cost, /project or /data. |
+
+## Prompts
+
+Ready-made workflows that clients offer as slash commands.
+
+| Prompt | What it does |
+| --- | --- |
+| `draft_rfi` | Turn a field question or document conflict into a clear, single-issue request for information. |
+| `check_pay_application` | Check a progress payment: totals, retainage, over-billed lines, front-loading and backup for stored materials. |
+| `review_change_order` | Recompute a change order's markups, check them against the contract, and list what is missing. |
+| `schedule_review` | Find the critical path, near-critical work and logic problems in a list of activities. |
+| `quantity_takeoff` | Turn a described scope into quantities with waste and pay units, using the calculators. |
+| `schedule_update_review` | One-page review of a P6 or MS Project update: what slipped, why, and what to ask. |
+| `level_bids` | Compare subcontractor quotes, fill the gaps and rank them fairly. |
+| `build_submittal_register` | Every submittal in the spec, with section, paragraph and page. |
+| `contract_deadlines` | Notice periods and time bars, quoted from the contract. |
+| `daily_report` | Turn rough site notes into a clean daily report without inventing anything. |
+
+The datasets and record schema are also exposed as read-only MCP resources.
+
+## Your own numbers
+
+Put your tables in `company-data/` inside the project folder, with the same file names and columns as
+[`construction_mcp/data/`](construction_mcp/data/) (for example `waste-factors.csv` or `cost-codes.csv`). They replace
+the built-in ones, and results say so.
+
+## Connect Procore and Autodesk
+
+Max edition, read-only. Setup is in [docs/connectors.md](docs/connectors.md). These connectors have been tested against
+simulated replies, **not yet against live accounts**.
+
+## What it does not do
+
+- **No advice.** Not legal, engineering or cost advice. Factors and densities are planning values.
+- **No forensic delay analysis** and no resource levelling. Scheduling results are a screen, not a verdict.
+- **No measuring from drawings.** It reads written quantities and saved markups, and lets the assistant look at pages.
+  For scale takeoff see [open-takeoff](https://github.com/constructelligence-lab/open-takeoff); for change order
+  tracking, [OpenChangeOrder](https://github.com/constructelligence-lab/openchangeorder).
+- **No `.mpp`, `.xls` or scanned-text OCR.** Save as MS Project XML or `.xlsx`.
+- **No writing to Procore or Autodesk.**
+
+## Security
+
+The offline edition never loads network code. File access is limited to folders you choose. See
+[SECURITY.md](SECURITY.md) for every protection and its limits.
 
 ## Host it online
 
@@ -200,16 +262,13 @@ token is a shared secret, not per-user sign-in. claude.ai custom connectors expe
 OAuth, so to add it there, run it without a token. The tools are read-only and the data is public, so the rate limit is
 then the main protection.
 
+Over HTTP, a project folder (`--folder`) or `--edition max` is refused without `--token`.
+
 ## Check it works
 
 ```bash
 python3 -m unittest discover -s tests
-```
-
-The tests start the real server the way a client does and call every tool. To poke at it by hand:
-
-```bash
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"markup_margin","arguments":{"cost":100000,"markup_percent":20}}}' | python3 server.py
+python3 scripts/build_bundles.py   # writes the two .mcpb files to dist/
 ```
 
 ## Protocol
@@ -233,6 +292,8 @@ The schema and the code that reads it are copied from
 [`construction_mcp/cschema/SOURCE.md`](construction_mcp/cschema/SOURCE.md).
 
 <!-- begin:family -->
+
+<!-- begin:family -->
 ## More from Constructelligence
 
 Open construction resources from the same team, all maintained alongside this one:
@@ -252,23 +313,6 @@ Open construction resources from the same team, all maintained alongside this on
 | [bim2data](https://github.com/constructelligence-lab/bim2data) | Convert IFC, DXF and DWG to Excel, CSV, JSON, SQLite and GLB, with quantity take-off, cost estimates, data-quality and IDS checks, model diff and an MCP server. MIT. |
 
 <!-- end:family -->
-
-
-## Frequently asked questions
-
-**What is it for?** Construction estimating, scheduling and cost control questions where a language model would otherwise guess: CSI cost codes, waste factors, concrete and rebar quantities, critical path method (CPM) scheduling, earned value, retainage, pay application checks and change order markups.
-
-**Does it work with Claude Desktop, Claude Code and Cursor?** Yes. Any MCP client that can run a stdio server, or connect to a URL if you [host it](#host-it-online).
-
-**Does it send my project data anywhere?** No. It has no dependencies and makes no outbound network connections; the data ships with it and nothing is stored.
-
-**Can it check a schedule?** `critical_path` runs a CPM pass on your activities (FS, SS, FF, SF links with lags) and reports the driving path, float, open ends and loops.
-
-**Can it check a pay application?** `pay_application` totals completed and stored work, retainage and payment due per line, and flags lines billed over their scheduled value.
-
-**Does it work with Revit?** Pair it with the [Revit MCP server](https://github.com/constructelligence-lab/revit-mcp): Revit supplies the quantities, this server supplies the factors, codes and calculators.
-
-**Is the data reliable?** It is planning data, labelled as such, with sources. Verify quantities, factors and prices against your own project data before relying on them.
 
 ## Licence
 

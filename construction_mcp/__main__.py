@@ -4,13 +4,14 @@ import os
 from . import __version__
 from .prompts import PROMPTS, get_prompt
 from .protocol import Server
-from .catalog import HANDLERS, RESOURCES, TOOLS
+from . import files
+from .catalog import EDITIONS, build
 
 
 def main(argv: "list[str] | None" = None) -> None:
     parser = argparse.ArgumentParser(
         prog="construction-mcp",
-        description="Offline construction reference MCP server. Speaks stdio by default; --http hosts it at a URL.",
+        description="MCP server for contractors: schedules, pay applications, bids, specs, contracts and takeoff. Speaks stdio by default; --http hosts it at a URL.",
     )
     env = os.environ.get
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -27,9 +28,18 @@ def main(argv: "list[str] | None" = None) -> None:
     )
     parser.add_argument("--rate-limit", type=int, default=int(env("CONSTRUCTION_MCP_RATE_LIMIT", "120")), help="requests per minute per client IP, 0 for none (default 120)")
     parser.add_argument("--trust-proxy", action="store_true", default=env("CONSTRUCTION_MCP_TRUST_PROXY") == "1", help="take the client IP from X-Forwarded-For (only behind a proxy you run)")
+    parser.add_argument("--edition", choices=EDITIONS, default=env("CONSTRUCTION_MCP_EDITION") or "offline",
+                        help="offline (default): read-only, no network. max: can create files and connect to Procore and Autodesk")
+    parser.add_argument("--folder", action="extend", nargs="*", default=[], help="project folder the server may use; repeat or list several (or $CONSTRUCTION_MCP_FOLDER)")
     args = parser.parse_args(argv)
 
-    server = Server(TOOLS, HANDLERS, RESOURCES, PROMPTS, get_prompt)
+    folders = files.configure(args.folder or env("CONSTRUCTION_MCP_FOLDER", "").split(os.pathsep))
+    private = bool(folders) or args.edition == "max"
+    if args.http and private and not args.token:
+        parser.error("over HTTP, project folders and the max edition need --token: otherwise anyone who can reach the port can read them")
+
+    tools, handlers, resources = build(args.edition)
+    server = Server(tools, handlers, resources, PROMPTS, get_prompt, edition=args.edition)
     if not args.http:
         server.serve()
         return

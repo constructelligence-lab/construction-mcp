@@ -91,6 +91,65 @@ def quantity_takeoff(args: dict[str, str]) -> str:
     )
 
 
+SAVE_NOTE = " If you can create files here, offer to save it; otherwise give it in the chat."
+
+
+def schedule_update_review(args: dict[str, str]) -> str:
+    return (
+        "Review this month's schedule update.\n\n"
+        f"New update: {args['new_file']}"
+        + _optional(args, "old_file", "Previous update or baseline")
+        + _optional(args, "contract_finish", "Contract finish date")
+        + "\n\nRun schedule_check on the new file, and schedule_compare if there is a previous one. Write one page for a "
+        "project manager: the forecast finish and how far it moved; what drove it, naming activities; whether the update "
+        "was statused properly; the three DCMA failures that matter most; what is critical in the next four weeks "
+        "(schedule_activities); and the questions to put to the scheduler." + SAVE_NOTE
+    )
+
+
+def level_bids(args: dict[str, str]) -> str:
+    return (
+        "Level these subcontractor quotes.\n\n"
+        f"Quotes or comparison sheet: {args['quotes']}"
+        + _optional(args, "scope", "Scope that must be covered")
+        + "\n\nRead the quotes (read_document), list every scope item, and mark each as priced, included or excluded for "
+        "each bidder, quoting the wording where it is unclear. Run bid_level rather than adding up yourself. Report the "
+        "ranking after leveling, every gap, qualifications that carry risk (schedule, escalation, payment terms), and "
+        "the exact questions to send each bidder before award." + SAVE_NOTE
+    )
+
+
+def build_submittal_register(args: dict[str, str]) -> str:
+    return (
+        f"Build a submittal register from these specs: {args['specs']}\n\n"
+        "Run submittal_register. Check a sample of rows against the text (read_document), add Division 01 general "
+        "requirements that apply, merge duplicates, and present: section, paragraph, type, requirement and page. Flag "
+        "long-lead items and anything needing a delegated design or mock-up." + SAVE_NOTE
+    )
+
+
+def contract_deadlines(args: dict[str, str]) -> str:
+    return (
+        f"List the deadlines in this contract that we must not miss: {args['contract']}"
+        + _optional(args, "event", "Something that has happened, with its date")
+        + "\n\nRun contract_notices, then read each important clause in full (read_document). Give a table: what triggers "
+        "it, how long, to whom, the form of notice, and what is lost if missed, quoting the clause and page. If an event "
+        "is given, date the deadlines with deadline_date. Say this is not legal advice."
+    )
+
+
+def daily_report(args: dict[str, str]) -> str:
+    return (
+        "Write today's daily report from these notes.\n\n"
+        f"Notes: {args['notes']}"
+        + _optional(args, "date", "Date")
+        + _optional(args, "project", "Project")
+        + "\n\nSections: weather; manpower and equipment by company; work done, with location; deliveries; inspections "
+        "and visitors; delays and their cause; safety; open questions. Use only what the notes say: write 'not recorded' "
+        "for anything missing and never invent a headcount, time or condition. Keep it factual, with no blame." + SAVE_NOTE
+    )
+
+
 PROMPTS: list[dict[str, Any]] = [
     {
         "name": "draft_rfi",
@@ -141,6 +200,41 @@ PROMPTS: list[dict[str, Any]] = [
         "description": "Turn a described scope into quantities with waste and pay units, using the calculators.",
         "arguments": [_arg("scope", "The scope and its dimensions, e.g. 'a 40 x 60 slab, 6 inches, with #4 at 12 inches each way'")],
         "render": quantity_takeoff,
+    },
+    {
+        "name": "schedule_update_review",
+        "title": "Review a schedule update",
+        "description": "One-page review of a P6 or MS Project update: what slipped, why, and what to ask.",
+        "arguments": [_arg("new_file", "The new .xer or .xml file"), _arg("old_file", "Previous update or baseline", False), _arg("contract_finish", "Contract finish date", False)],
+        "render": schedule_update_review,
+    },
+    {
+        "name": "level_bids",
+        "title": "Level sub bids",
+        "description": "Compare subcontractor quotes, fill the gaps and rank them fairly.",
+        "arguments": [_arg("quotes", "Quote files, a comparison sheet, or pasted quotes"), _arg("scope", "Scope that must be covered", False)],
+        "render": level_bids,
+    },
+    {
+        "name": "build_submittal_register",
+        "title": "Build a submittal register",
+        "description": "Every submittal in the spec, with section, paragraph and page.",
+        "arguments": [_arg("specs", "The spec file or files")],
+        "render": build_submittal_register,
+    },
+    {
+        "name": "contract_deadlines",
+        "title": "Find contract deadlines",
+        "description": "Notice periods and time bars, quoted from the contract.",
+        "arguments": [_arg("contract", "The contract file"), _arg("event", "Something that happened, with its date", False)],
+        "render": contract_deadlines,
+    },
+    {
+        "name": "daily_report",
+        "title": "Daily report from notes",
+        "description": "Turn rough site notes into a clean daily report without inventing anything.",
+        "arguments": [_arg("notes", "Your rough notes"), _arg("date", "Date of the report", False), _arg("project", "Project name", False)],
+        "render": daily_report,
     },
 ]
 

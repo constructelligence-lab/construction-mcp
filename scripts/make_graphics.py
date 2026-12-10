@@ -230,41 +230,6 @@ def make_cpm(theme, result, names):
     return c
 
 
-def make_mcp_tools(theme):
-    W, H = 1200, 620
-    c = Canvas(W, H, theme, "The tools in construction-mcp",
-               "21 tools in four groups: seven reference lookups, eight calculators, three schedule and money tools, and three for project records. Offline, no dependencies, stdio or HTTP.")
-    t = c.t
-    c.text(56, 84, "21 tools. Offline. No dependencies.", 40, 700, spacing=-0.7)
-    c.text(56, 118, "The reference data and arithmetic a language model would otherwise guess at.", 18, 400, t["sub"])
-    x = 56
-    for label, col in (("No outbound network", "green"), ("stdio and HTTP", "blue"), ("5 prompts", "purple"), ("8 datasets", "orange")):
-        w = text_width(label, 13, False, 600) + 40
-        c.rect(x, 148, w, 28, r=14, fill=t["chip"])
-        c.dot(x + 15, 162, 4.5, t[col])
-        c.text(x + 28, 167, label, 13, 600, t["text"])
-        x += w + 10
-    groups = [
-        ("Reference lookups", "blue", ["lookup_cost_code", "define_term", "waste_factor", "pay_unit", "trade_sequence", "metric_formula", "convert_units"], "Cost codes, terms, waste, pay units"),
-        ("Calculators", "green", ["concrete_volume", "rebar_weight", "masonry_units", "asphalt_tonnage", "earthwork_volume", "earned_value", "retainage", "markup_margin"], "Quantities, earned value, markup"),
-        ("Schedule and money", "orange", ["critical_path", "pay_application", "change_order_markup"], "CPM, pay apps, change orders"),
-        ("Project records", "purple", ["schema_describe", "records_validate", "records_trace"], "Validate and trace RFIs to costs"),
-    ]
-    gw, gap = 536, 16
-    spots = [(56, 200, 196), (56 + gw + gap, 200, 196), (56, 200 + 196 + gap, 172), (56 + gw + gap, 200 + 196 + gap, 172)]
-    for (name, col, tools, sub), (x, y, gh) in zip(groups, spots):
-        c.card(x, y, gw, gh, 22)
-        c.dot(x + 30, y + 36, 7, t[col])
-        c.text(x + 48, y + 42, name, 20, 700)
-        c.text(x + gw - 24, y + 42, f"{len(tools)} tools", 13, 600, t["sub"], "end")
-        c.text(x + 24, y + 68, sub, 14, 400, t["sub"])
-        cols = 2 if len(tools) > 4 else 1
-        per = (len(tools) + cols - 1) // cols
-        for i, tool in enumerate(tools):
-            c.text(x + 24 + (i // per) * 250, y + 100 + (i % per) * 24, tool, 14, 500, t["text"], mono=True)
-    return c
-
-
 def cpm_example():
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -280,6 +245,5 @@ def cpm_example():
 if __name__ == "__main__":
     HERE = Path(__file__).resolve().parent.parent
     out = HERE / "assets"
-    build(out, "tools", make_mcp_tools)
     result, names = cpm_example()
     build(out, "critical-path", make_cpm, result, names)

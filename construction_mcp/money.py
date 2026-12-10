@@ -1,0 +1,339 @@
+"""Pay applications from spreadsheets, and bid leveling."""
+
+from __future__ import annotations
+
+import re
+import statistics
+from typing import Any
+
+from . import files, office
+from .common import READ_ONLY, WRITES, tool
+from .office import Bold, Formula, Money, number
+from .protocol import ToolError
+from .tools import pay_application
+
+# header wording seen on schedule-of-values continuation sheets, most specific first
+COLUMNS = [
+    ("stored", r"stored"),
+    ("previous", r"previous|prior|from last|last app"),
+    ("this", r"this (period|app|month)|current (period|work)|work this"),
+    ("to_date", r"(total )?completed.*(stored|to date)|total to date|completed to date"),
+    ("percent", r"%|percent"),
+    ("balance", r"balance"),
+    ("retainage", r"retain|retention"),
+    ("scheduled", r"scheduled|schedule of value|contract (value|amount|sum)|revised value|^value$"),
+    ("description", r"description|work item|scope|trade|^item description"),
+    ("item", r"^(item|no\.?|#|line|code|item no\.?)$"),
+]
+
+
+def _clean(value: Any) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip().lower()
+
+
+def find_columns(rows: list[list[Any]]) -> tuple[int, dict[str, int]]:
+    """Locate the header row. Headings often span two rows, so each row is tried alone and joined with the next."""
+    best: tuple[int, dict[str, int]] = (0, {})
+    for i, row in enumerate(rows[:40]):
+        for depth in (1, 2):
+            below = rows[i + 1] if depth == 2 and i + 1 < len(rows) else []
+            if depth == 2 and any(number(v) is not None and number(v) > 999 for v in below):
+                continue
+            found: dict[str, int] = {}
+            for c in range(max(len(row), len(below))):
+                heading = _clean(f"{row[c] if c < len(row) and row[c] is not None else ''} {below[c] if c < len(below) and below[c] is not None else ''}")
+                if not heading:
+                    continue
+                for key, pattern in COLUMNS:
+                    if key not in found and re.search(pattern, heading):
+                        found[key] = c
+                        break
+            if "scheduled" in found and len(found) > len(best[1]):
+                best = (i + depth, found)
+    if not best[1]:
+        raise ToolError("could not find the headings: the sheet needs a 'Scheduled value' column (and usually 'Previous', 'This period', 'Stored materials')")
+    return best
+
+
+def read_pay_app(path: str, sheet: str | None = None) -> dict[str, Any]:
+    sheets = office.read_table(path, sheet)
+    chosen = None
+    for name, rows in sheets.items():
+        try:
+            start, columns = find_columns(rows)
+        except ToolError:
+            continue
+        if chosen is None or len(columns) > len(chosen[3]):
+            chosen = (name, rows, start, columns)
+    if chosen is None:
+        find_columns(next(iter(sheets.values())))  # raises with the explanation
+    name, rows, start, columns = chosen
+    lines, totals_row = [], None
+    for number_, row in enumerate(rows[start:], start + 1):
+        def cell(key: str) -> Any:
+            index = columns.get(key)
+            return row[index] if index is not None and index < len(row) else None
+
+        label = " ".join(str(v) for v in (cell("item"), cell("description")) if v not in (None, "")).strip()
+        scheduled = number(cell("scheduled"))
+        if re.search(r"\b(grand )?totals?\b", " ".join(_clean(v) for v in row if isinstance(v, str))):
+            totals_row = {k: number(cell(k)) for k in ("scheduled", "previous", "this", "stored", "to_date", "retainage")}
+            break
+        if scheduled is None:
+            continue
+        if not label and number(cell("this")) is None and number(cell("previous")) is None:
+            continue
+        lines.append({
+            "row": number_, "item": str(cell("item") or "").strip(), "description": label or f"row {number_}",
+            "scheduled_value": scheduled, "previous_completed": number(cell("previous")) or 0.0,
+            "this_period": number(cell("this")) or 0.0, "stored_materials": number(cell("stored")) or 0.0,
+            "stated_to_date": number(cell("to_date")), "stated_retainage": number(cell("retainage")),
+        })
+    if not lines:
+        raise ToolError("no schedule of values lines found under the headings")
+    return {"sheet": name, "columns_found": sorted(columns), "lines": lines, "totals_row": totals_row}
+
+
+def _off(a: float | None, b: float) -> bool:
+    return a is not None and abs(a - b) > 0.5
+
+
+def pay_app_check_file(args: dict[str, Any]) -> dict[str, Any]:
+    app = read_pay_app(args.get("path"), args.get("sheet"))
+    lines = app["lines"]
+    retainage = args.get("retainage_percent")
+    inferred = False
+    if retainage is None:
+        held = sum(l["stated_retainage"] or 0 for l in lines)
+        done = sum(l["previous_completed"] + l["this_period"] + l["stored_materials"] for l in lines)
+        if not held or not done:
+            raise ToolError("give 'retainage_percent': the sheet has no retainage column to read it from")
+        retainage, inferred = round(held / done * 100, 2), True
+    result = pay_application({
+        "lines": [{k: l[k] for k in ("description", "scheduled_value", "previous_completed", "this_period", "stored_materials")} for l in lines],
+        "retainage_percent": retainage,
+        "stored_materials_retainage_percent": args.get("stored_materials_retainage_percent", retainage),
+        "previous_certificates": args.get("previous_certificates", 0),
+    })
+    errors = []
+    for stated, worked in zip(lines, result["lines"]):
+        if _off(stated["stated_to_date"], worked["completed_and_stored_to_date"]):
+            errors.append(f"row {stated['row']} {stated['description']}: sheet shows {stated['stated_to_date']:,.2f} to date, the columns add to {worked['completed_and_stored_to_date']:,.2f}")
+        if not inferred and _off(stated["stated_retainage"], worked["retainage"]):
+            errors.append(f"row {stated['row']} {stated['description']}: sheet shows {stated['stated_retainage']:,.2f} retainage, {retainage}% gives {worked['retainage']:,.2f}")
+    totals = app["totals_row"] or {}
+    for key, label, worked_total in (
+        ("scheduled", "scheduled value", sum(l["scheduled_value"] for l in lines)),
+        ("previous", "previous", sum(l["previous_completed"] for l in lines)),
+        ("this", "this period", sum(l["this_period"] for l in lines)),
+        ("stored", "stored materials", sum(l["stored_materials"] for l in lines)),
+    ):
+        if _off(totals.get(key), worked_total):
+            errors.append(f"total row: {label} shows {totals[key]:,.2f}, the lines add to {worked_total:,.2f}")
+    result.update(
+        sheet=app["sheet"], columns_found=app["columns_found"], line_count=len(lines), arithmetic_errors=errors,
+        retainage_percent_used=retainage,
+        retainage_note="Worked back from the sheet's retainage column; confirm it against the contract." if inferred else "As given.",
+    )
+    return result
+
+
+def _key(line: dict[str, Any]) -> str:
+    return _clean(line["item"]) or _clean(line["description"])
+
+
+def pay_app_compare(args: dict[str, Any]) -> dict[str, Any]:
+    old = read_pay_app(args.get("previous_path"))
+    new = read_pay_app(args.get("current_path"))
+    before = {_key(l): l for l in old["lines"]}
+    seen, problems, moves = set(), [], []
+    for line in new["lines"]:
+        k = _key(line)
+        prior = before.get(k)
+        if prior is None:
+            problems.append({"line": line["description"], "issue": "new line", "detail": f"scheduled {line['scheduled_value']:,.2f}: needs an approved change order or a reallocation"})
+            continue
+        seen.add(k)
+        expected = prior["previous_completed"] + prior["this_period"]
+        if _off(expected, line["previous_completed"]):
+            # materials stored last month may have been installed and moved into work in place
+            if not (expected <= line["previous_completed"] <= expected + prior["stored_materials"] + 0.5):
+                problems.append({"line": line["description"], "issue": "previous does not carry forward", "detail": f"last application had {expected:,.2f} completed, this one says {line['previous_completed']:,.2f} previous"})
+        if _off(prior["scheduled_value"], line["scheduled_value"]):
+            problems.append({"line": line["description"], "issue": "scheduled value changed", "detail": f"{prior['scheduled_value']:,.2f} to {line['scheduled_value']:,.2f}"})
+        if line["this_period"] < 0:
+            problems.append({"line": line["description"], "issue": "credit this period", "detail": f"{line['this_period']:,.2f}"})
+        if line["scheduled_value"]:
+            was = (expected + prior["stored_materials"]) / prior["scheduled_value"] * 100 if prior["scheduled_value"] else 0
+            now = (line["previous_completed"] + line["this_period"] + line["stored_materials"]) / line["scheduled_value"] * 100
+            moves.append({"line": line["description"], "percent_was": round(was, 1), "percent_now": round(now, 1), "billed_this_period": line["this_period"]})
+            if now > 100.05:
+                problems.append({"line": line["description"], "issue": "over the scheduled value", "detail": f"{now:.1f}% complete"})
+    for k, line in before.items():
+        if k not in seen:
+            problems.append({"line": line["description"], "issue": "line removed", "detail": f"was {line['scheduled_value']:,.2f}"})
+    moves.sort(key=lambda m: -m["billed_this_period"])
+    return {
+        "problems": problems,
+        "largest_billing_this_period": moves[:15],
+        "scheduled_total_was": round(sum(l["scheduled_value"] for l in old["lines"]), 2),
+        "scheduled_total_now": round(sum(l["scheduled_value"] for l in new["lines"]), 2),
+        "note": "Lines are matched on item number, or description where there is none. Verify percent complete against the work on site.",
+    }
+
+
+def pay_app_next_month(args: dict[str, Any]) -> dict[str, Any]:
+    app = read_pay_app(args.get("path"), args.get("sheet"))
+    retainage = number(args.get("retainage_percent"))
+    if retainage is None or not 0 <= retainage <= 100:
+        raise ToolError("'retainage_percent' is required, 0 to 100")
+    rows: list[list[Any]] = [
+        [Bold("Application no."), None, Bold("Period to"), None],
+        [Bold("Retainage %"), retainage],
+        [],
+        [Bold(h) for h in ("Item", "Description", "Scheduled value", "From previous", "This period", "Materials stored", "Completed and stored", "%", "Balance to finish", "Retainage")],
+    ]
+    first = len(rows) + 1
+    for line in app["lines"]:
+        r = len(rows) + 1
+        previous = line["previous_completed"] + line["this_period"]
+        stored, value = line["stored_materials"], line["scheduled_value"]
+        done = previous + stored
+        description = line["description"][len(line["item"]):].strip() if line["item"] else line["description"]
+        rows.append([
+            line["item"], description, Money(value), Money(previous), Money(0), Money(stored),
+            Formula(f"D{r}+E{r}+F{r}", round(done, 2)),
+            Formula(f"IF(C{r}=0,0,G{r}/C{r})", round(done / value, 4) if value else 0, "percent"),
+            Formula(f"C{r}-G{r}", round(value - done, 2)),
+            Formula(f"ROUND(G{r}*$B$2/100,2)", round(done * retainage / 100, 2)),
+        ])
+    last = len(rows)
+    total = len(rows) + 1
+    rows.append([None, Bold("Total")] + [Formula(f"SUM({c}{first}:{c}{last})", None, "total") for c in "CDEFG"]
+                + [Formula(f"IF(C{total}=0,0,G{total}/C{total})", None, "percent")] + [Formula(f"SUM({c}{first}:{c}{last})", None, "total") for c in "IJ"])
+    rows += [
+        [],
+        [None, Bold("Earned less retainage"), Formula(f"G{total}-J{total}")],
+        [None, Bold("Less previous certificates"), Money(number(args.get("previous_certificates")) or 0)],
+        [None, Bold("Current payment due"), Formula(f"C{total + 2}-C{total + 3}", None, "total")],
+    ]
+    saved = files.write_new(args.get("out_path"), office.write_xlsx({"Continuation sheet": rows}, {"Continuation sheet": [8, 40, 16, 16, 14, 14, 16, 8, 16, 14]}), ".xlsx")
+    return {"saved": saved, "lines": len(app["lines"]), "note": "Previous is last month's previous plus this period; stored materials are carried over. Move installed materials into 'This period' and enter progress."}
+
+
+# --------------------------------------------------------------------------- bid leveling
+
+EXCLUDED = re.compile(r"^(excl|excluded|not incl|ni\b|n/i|by others|no\b|none|-+$)", re.I)
+INCLUDED = re.compile(r"^(incl|included|inc\b|yes$|in base)", re.I)
+
+
+def _bids_from_file(path: str) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    rows = next(iter(office.read_table(path).values()))
+    header = next((i for i, r in enumerate(rows) if sum(1 for v in r if str(v or "").strip()) >= 3), None)
+    if header is None:
+        raise ToolError("the sheet needs a heading row: an item column, then one column per bidder")
+    bidders = [str(v or "").strip() for v in rows[header][1:]]
+    plug_column = next((i for i, b in enumerate(bidders) if re.fullmatch(r"plug|budget|estimate", b, re.I)), None)
+    items: list[str] = []
+    bids: dict[str, dict[str, Any]] = {b: {} for i, b in enumerate(bidders) if b and i != plug_column}
+    plugs: dict[str, Any] = {}
+    for row in rows[header + 1:]:
+        item = str(row[0] or "").strip() if row else ""
+        if not item or re.search(r"\btotal\b", item, re.I):
+            continue
+        items.append(item)
+        for i, bidder in enumerate(bidders):
+            value = row[i + 1] if i + 1 < len(row) else None
+            if i == plug_column:
+                if number(value) is not None:
+                    plugs[item] = number(value)
+            elif bidder:
+                bids[bidder][item] = value
+    bids["__plugs__"] = plugs
+    return items, bids
+
+
+def bid_level(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("path"):
+        items, bids = _bids_from_file(args["path"])
+        plugs = bids.pop("__plugs__")
+    else:
+        raw = args.get("bids")
+        if not isinstance(raw, list) or len(raw) < 1:
+            raise ToolError("give 'path' (a comparison sheet) or 'bids'")
+        bids, items = {}, []
+        for bid in raw:
+            if not isinstance(bid, dict) or not bid.get("bidder") or not isinstance(bid.get("items"), dict):
+                raise ToolError("each bid needs 'bidder' and 'items' (scope item to amount, 'included' or 'excluded')")
+            bids[str(bid["bidder"])] = bid["items"]
+            items += [i for i in bid["items"] if i not in items]
+        plugs = {}
+    plugs.update({k: number(v) for k, v in (args.get("plugs") or {}).items() if number(v) is not None})
+    if not items or not bids:
+        raise ToolError("no scope items or bidders found")
+
+    table, totals = [], {b: {"quoted": 0.0, "plugged": 0.0, "gaps": [], "unpriced": []} for b in bids}
+    for item in items:
+        prices = {b: number(v.get(item)) for b, v in bids.items()}
+        priced = [p for p in prices.values() if p is not None]
+        middle = statistics.median(priced) if priced else None
+        cells: dict[str, Any] = {}
+        for bidder, quote in bids.items():
+            value, price = quote.get(item), prices[bidder]
+            text = str(value or "").strip()
+            if price is not None:
+                cells[bidder] = {"amount": price, "status": "priced"}
+                totals[bidder]["quoted"] += price
+                if middle and len(priced) >= 3 and abs(price - middle) > 0.3 * abs(middle):
+                    cells[bidder]["flag"] = "more than 30% from the middle price: confirm scope"
+            elif INCLUDED.match(text):
+                cells[bidder] = {"amount": 0.0, "status": "included elsewhere"}
+            else:
+                status = "excluded" if EXCLUDED.match(text) else ("not stated" if not text else f"unclear: {text[:60]}")
+                plug = plugs.get(item, middle)
+                cells[bidder] = {"amount": plug, "status": status, "plug_source": "yours" if item in plugs else "middle of other bids"}
+                totals[bidder]["gaps"].append(f"{item} ({status})")
+                if plug is None:
+                    totals[bidder]["unpriced"].append(item)
+                else:
+                    totals[bidder]["plugged"] += plug
+        table.append({"item": item, "bids": cells})
+    ranking = sorted(
+        ({"bidder": b, "quoted": round(t["quoted"], 2), "plugs_added": round(t["plugged"], 2), "leveled_total": round(t["quoted"] + t["plugged"], 2),
+          "gaps": t["gaps"], "still_unpriced": t["unpriced"]} for b, t in totals.items()),
+        key=lambda r: (bool(r["still_unpriced"]), r["leveled_total"]),
+    )
+    low_quoted = min(totals, key=lambda b: totals[b]["quoted"])
+    return {
+        "ranking": ranking,
+        "table": table,
+        "headline": (
+            f"{ranking[0]['bidder']} is lowest after leveling."
+            + (f" {low_quoted} quoted lowest but not once gaps are filled." if low_quoted != ranking[0]["bidder"] else "")
+        ),
+        "note": "Plugs are estimates, not prices. Get written confirmation of every gap before award, and check qualifications, schedule, insurance and bonding, which numbers do not show.",
+    }
+
+
+_APP = {"type": "string", "description": "A .xlsx or .csv schedule of values in the project folder"}
+_PCT = {"type": "number", "minimum": 0, "maximum": 100}
+
+TOOLS = [
+    tool("pay_app_check_file", "Check a pay application file", "Read a pay application spreadsheet, recompute every line and total, and report arithmetic errors, over-billed lines and the payment due.",
+         {"path": _APP, "sheet": {"type": "string"}, "retainage_percent": _PCT, "stored_materials_retainage_percent": _PCT, "previous_certificates": {"type": "number", "minimum": 0}}, ["path"]),
+    tool("pay_app_compare", "Compare two pay applications", "This month against last month: previous amounts that do not carry forward, changed or new or removed lines, over-billing, and what was billed most.",
+         {"previous_path": _APP, "current_path": _APP}, ["previous_path", "current_path"]),
+    tool("bid_level", "Level sub bids", "Compare subcontractor quotes on the same scope list: fill excluded or unstated items with a plug, rank on leveled totals, and flag gaps and outliers. From a sheet (item column, one column per bidder, optional 'Plug' column) or from bids you extract from the quotes yourself.",
+         {"path": {"type": "string"},
+          "bids": {"type": "array", "items": {"type": "object", "properties": {"bidder": {"type": "string"}, "items": {"type": "object", "description": "scope item -> amount, 'included' or 'excluded'"}}, "required": ["bidder", "items"]}},
+          "plugs": {"type": "object", "description": "scope item -> your estimate for filling a gap"}}, []),
+]
+
+WRITE_TOOLS = [
+    tool("pay_app_next_month", "Start next month's pay application", "Write a new .xlsx continuation sheet with this month rolled into 'previous', live formulas, and an empty 'This period' column.",
+         {"path": _APP, "sheet": {"type": "string"}, "out_path": {"type": "string"}, "retainage_percent": _PCT, "previous_certificates": {"type": "number", "minimum": 0}},
+         ["path", "out_path", "retainage_percent"], WRITES),
+]
+
+HANDLERS = {"pay_app_check_file": pay_app_check_file, "pay_app_compare": pay_app_compare, "bid_level": bid_level}
+WRITE_HANDLERS = {"pay_app_next_month": pay_app_next_month}

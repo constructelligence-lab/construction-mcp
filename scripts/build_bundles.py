@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Build the two one-click Claude Desktop bundles into dist/.
+
+    construction-mcp-<version>.mcpb       offline: read-only, no network code inside
+    construction-mcp-max-<version>.mcpb   creates files, reads Procore and Autodesk
+
+A bundle is a zip with a manifest. It uses the "uv" server type, so Claude Desktop sets up Python and the
+dependencies; the user installs nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from construction_mcp import __version__  # noqa: E402
+from construction_mcp.catalog import build  # noqa: E402
+from construction_mcp.prompts import PROMPTS  # noqa: E402
+
+DEPENDENCIES = ["pypdf>=6.0,<7", "pypdfium2>=4.30,<6", "pillow>=11,<13"]
+FIXED_TIME = (2020, 1, 1, 0, 0, 0)  # the same source builds the same bytes
+
+SETTINGS = {
+    "project_folders": {"type": "directory", "title": "Project folders", "multiple": True, "required": False,
+                        "description": "Folders with your schedules, pay applications, specs and contracts. The server can open nothing else. Pick a project folder, not your whole home folder."},
+}
+CONNECTORS = {
+    "PROCORE_CLIENT_ID": ("procore_client_id", "Procore client ID", False),
+    "PROCORE_CLIENT_SECRET": ("procore_client_secret", "Procore client secret", True),
+    "PROCORE_COMPANY_ID": ("procore_company_id", "Procore company ID", False),
+    "PROCORE_ENVIRONMENT": ("procore_environment", "Procore environment (production or sandbox)", False),
+    "APS_CLIENT_ID": ("aps_client_id", "Autodesk (APS) client ID", False),
+    "APS_CLIENT_SECRET": ("aps_client_secret", "Autodesk (APS) client secret", True),
+}
+
+
+def manifest(edition: str) -> dict:
+    full = edition == "max"
+    config = dict(SETTINGS)
+    env = {}
+    if full:
+        for variable, (key, title, secret) in CONNECTORS.items():
+            config[key] = {"type": "string", "title": title, "description": "Optional. See docs/connectors.md.", "required": False, "sensitive": secret, "default": ""}
+            env[variable] = "${user_config.%s}" % key
+    tools = build(edition)[0]
+    return {
+        "manifest_version": "0.4",
+        "name": "construction-mcp-max" if full else "construction-mcp",
+        "display_name": "Construction MCP Max" if full else "Construction MCP (offline)",
+        "version": __version__,
+        "description": ("For contractors: schedules, pay apps, bids, specs, contracts and takeoff, plus file creation and read-only Procore and Autodesk."
+                        if full else "For contractors: check schedules, pay apps, bids, specs and contracts on your own computer. Read-only, nothing leaves it."),
+        "author": {"name": "Constructelligence", "url": "https://constructelligence.co"},
+        "repository": {"type": "git", "url": "https://github.com/constructelligence-lab/construction-mcp"},
+        "license": "MIT",
+        "keywords": ["construction", "contractor", "schedule", "primavera", "pay application", "bid leveling", "submittals"],
+        "server": {
+            "type": "uv",
+            "entry_point": "server.py",
+            "mcp_config": {
+                "command": "uv",
+                "args": ["run", "--directory", "${__dirname}", "server.py", "--edition", edition, "--folder", "${user_config.project_folders}"],
+                "env": env,
+            },
+        },
+        "tools": [{"name": t["name"], "description": t["description"][:200]} for t in tools],
+        "prompts": [{"name": p["name"], "description": p["description"], "arguments": [a["name"] for a in p["arguments"]], "text": p["description"]} for p in PROMPTS],
+        "user_config": config,
+        "compatibility": {"platforms": ["darwin", "win32", "linux"], "runtimes": {"python": ">=3.10"}},
+    }
+
+
+def pyproject() -> str:
+    listed = ", ".join(f'"{d}"' for d in DEPENDENCIES)
+    return f'[project]\nname = "construction-mcp-bundle"\nversion = "{__version__}"\nrequires-python = ">=3.10"\ndependencies = [{listed}]\n'
+
+
+def make(edition: str, out: Path) -> Path:
+    target = out / f"construction-mcp-{'max-' if edition == 'max' else ''}{__version__}.mcpb"
+    entries = {"manifest.json": json.dumps(manifest(edition), indent=2).encode(), "pyproject.toml": pyproject().encode()}
+    for name in ("server.py", "LICENSE", "NOTICE.md", "README.md", "SECURITY.md"):
+        entries[name] = (ROOT / name).read_bytes()
+    for path in sorted((ROOT / "construction_mcp").rglob("*")):
+        if path.suffix not in (".py", ".csv", ".md") or "__pycache__" in path.parts:
+            continue
+        if edition == "offline" and path.name == "connectors.py":
+            continue
+        entries[path.relative_to(ROOT).as_posix()] = path.read_bytes()
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in sorted(entries.items()):
+            info = zipfile.ZipInfo(name, FIXED_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, data)
+    return target
+
+
+if __name__ == "__main__":
+    out = ROOT / "dist"
+    out.mkdir(exist_ok=True)
+    for edition in ("offline", "max"):
+        path = make(edition, out)
+        print(f"{path.relative_to(ROOT)}  {path.stat().st_size // 1024} KB")
