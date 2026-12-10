@@ -20,6 +20,7 @@ from .protocol import ToolError
 
 MAX_UNPACKED = 200 * 1024 * 1024
 MAX_ROWS = 20000
+TOO_LONG = f"the sheet has more than {MAX_ROWS:,} rows. Export fewer (one job, or open items only), so that nothing is silently left out"
 MAX_COLUMNS = 200
 MAX_PAGES = 3000
 
@@ -77,7 +78,9 @@ def read_xlsx(data: bytes) -> dict[str, list[list[Any]]]:
             for row in _xml(archive, part).iter(f"{SS}row"):
                 index = int(row.get("r") or len(rows) + 1)
                 if index > MAX_ROWS:
-                    break
+                    if any(c.find(f"{SS}v") is not None or c.find(f"{SS}is") is not None for c in row):
+                        raise ToolError(TOO_LONG)
+                    continue  # formatting dragged far down the sheet holds nothing
                 while len(rows) < index - 1:
                     rows.append([])
                 values: list[Any] = []
@@ -114,7 +117,10 @@ def read_table(path: str, sheet: str | None = None) -> dict[str, list[list[Any]]
     else:
         text = files.decode(found.read_bytes())
         delimiter = "\t" if found.suffix.lower() == ".tsv" or "\t" in text[:2000] else (";" if text[:2000].count(";") > text[:2000].count(",") else ",")
-        sheets = {found.stem: [list(r) for r in csv.reader(io.StringIO(text), delimiter=delimiter)][:MAX_ROWS]}
+        rows = [list(r) for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
+        if any(any(v.strip() for v in r) for r in rows[MAX_ROWS:]):
+            raise ToolError(TOO_LONG)
+        sheets = {found.stem: rows[:MAX_ROWS]}
     if sheet:
         if sheet not in sheets:
             raise ToolError(f"no sheet {sheet!r}; sheets: {', '.join(sheets)}")

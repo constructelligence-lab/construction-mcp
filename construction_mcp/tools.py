@@ -620,8 +620,8 @@ def critical_path(args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def pay_application(args: dict[str, Any]) -> dict[str, Any]:
-    raw = _list(args, "lines", MAX_LINES)
+def pay_application(args: dict[str, Any], max_lines: int = MAX_LINES) -> dict[str, Any]:
+    raw = _list(args, "lines", max_lines)
     work_pct = _number(args, "retainage_percent")
     stored_pct = _number(args, "stored_materials_retainage_percent", required=False, default=work_pct)
     previous = _number(args, "previous_certificates", required=False, default=0)

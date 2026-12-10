@@ -149,9 +149,21 @@ def submittal_register(args: dict[str, Any]) -> dict[str, Any]:
         "count": len(rows),
         "sections_with_submittals": sorted({r["section"] for r in rows}),
         "sections_without": sorted(set(sections) - {r["section"] for r in rows}),
-        "register": rows[:500],
+        **_page(args, "register", rows),
         "note": "A first-pass register from the text layer. Check it against the spec: also Division 01 general requirements, the drawings and addenda.",
     }
+
+
+PAGE = 100
+
+
+def _page(args: dict[str, Any], key: str, rows: list[Any]) -> dict[str, Any]:
+    """A long list goes back in parts, so it cannot swamp the conversation."""
+    start = args.get("offset") or 0
+    if not isinstance(start, int) or start < 0:
+        raise ToolError("'offset' must be a whole number, 0 or more")
+    end = start + PAGE
+    return {key: rows[start:end], "next_offset": end if end < len(rows) else None}
 
 
 # --------------------------------------------------------------------------- notice clauses
@@ -203,7 +215,7 @@ def contract_notices(args: dict[str, Any]) -> dict[str, Any]:
     found.sort(key=lambda f: (not f["may_lose_rights"], f["page"]))
     return {
         "count": len(found),
-        "clauses": found[:120],
+        **_page(args, "clauses", found),
         "note": (
             "Every period found in the text, strictest first. This is not legal advice: read each clause in full, with the "
             "supplementary conditions and amendments, which often shorten these periods. Use deadline_date to date them."
@@ -367,10 +379,10 @@ TOOLS = [
          {"path": _PATH, "first_page": {"type": "integer", "minimum": 1}, "last_page": {"type": "integer", "minimum": 1}}, ["path"]),
     tool("search_documents", "Search project documents", "Find words across specs, contracts, minutes and logs in the project folder, with file, page and snippet to cite.",
          {"query": {"type": "string"}, "paths": {"type": "array", "items": {"type": "string"}}, "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, ["query"]),
-    tool("submittal_register", "Submittal register from specs", "Extract every submittal requirement from CSI-format spec files, with section, paragraph, type, quoted requirement and page.",
-         {"path": _PATH, "paths": {"type": "array", "items": {"type": "string"}}}, []),
-    tool("contract_notices", "Contract notice periods", "Find every clause with a time period (notices, claims, changes, payment, defects, termination), quoted with clause number and page, flagging those that can waive rights.",
-         {"path": _PATH}, ["path"]),
+    tool("submittal_register", "Submittal register from specs", "Extract every submittal requirement from CSI-format spec files, with section, paragraph, type, quoted requirement and page. Long registers come 100 at a time: pass next_offset as offset until it is null.",
+         {"path": _PATH, "paths": {"type": "array", "items": {"type": "string"}}, "offset": {"type": "integer", "minimum": 0}}, []),
+    tool("contract_notices", "Contract notice periods", "Find every clause with a time period (notices, claims, changes, payment, defects, termination), quoted with clause number and page, flagging those that can waive rights. Long contracts come 100 clauses at a time: pass next_offset as offset until it is null.",
+         {"path": _PATH, "offset": {"type": "integer", "minimum": 0}}, ["path"]),
     tool("deadline_date", "Date a deadline", "The date N calendar or working days after an event, skipping your holidays, with the day to send by.",
          {"event_date": {"type": "string", "format": "date"}, "days": {"type": "integer", "minimum": 0}, "day_type": {"type": "string", "enum": ["calendar", "working"]},
           "holidays": {"type": "array", "items": {"type": "string", "format": "date"}}}, ["event_date", "days"]),

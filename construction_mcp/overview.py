@@ -53,6 +53,10 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
     def add(urgency: str, area: str, finding: str, path: Path, tool_name: str) -> None:
         findings.append({"urgency": urgency, "area": area, "finding": finding, "file": short[path], "for_detail": tool_name})
 
+    def rest(urgency: str, area: str, total: int, what: str, path: Path, tool_name: str) -> None:
+        if total > 10:
+            add(urgency, area, f"and {total - 10} more {what}", path, tool_name)
+
     def attempt(path: Path, work: Callable[[], None]) -> None:
         try:
             work()
@@ -84,13 +88,16 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
                 for key, urgency, verb in (("expired", "now", "expired"), ("expiring_soon", "soon", "expires")):
                     for r in out[key][:10]:
                         add(urgency, "insurance", f"{r['vendor']}: {r['document']} {verb} {r['expires']}", path, "compliance_expiry")
+                    rest(urgency, "insurance", out[key + "_count"], "policies " + ("expired" if key == "expired" else "expiring"), path, "compliance_expiry")
 
             attempt(path, cover)
         elif ext in TABLES and re.search(r"lien|waiver", name):
             def waivers(path: Path = path) -> None:
-                for r in registers.lien_waiver_check({"path": str(path)})["problems"][:10]:
+                problems = registers.lien_waiver_check({"path": str(path)})["problems"]
+                for r in problems[:10]:
                     amount = f" ({r['amount']:,.0f})" if r["amount"] else ""
                     add("now", "lien waivers", f"{r['vendor']}{amount}: {r['issue']}", path, "lien_waiver_check")
+                rest("now", "lien waivers", len(problems), "waiver problems", path, "lien_waiver_check")
 
             attempt(path, waivers)
         elif ext in TABLES:
@@ -138,17 +145,21 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
         latest = group[-1]
 
         def application(latest: Path = latest, group: list = group) -> None:
-            seen: set[str] = set()
             if len(group) > 1:
-                for p in money.pay_app_compare({"previous_path": str(group[-2]), "current_path": str(latest)})["problems"][:10]:
+                diff = money.pay_app_compare({"previous_path": str(group[-2]), "current_path": str(latest)})
+                for p in diff["problems"][:10]:
                     add("now", "pay application", f"{p['line']}: {p['issue']} ({p['detail']})", latest, "pay_app_compare")
-                    seen.add(p["line"])
+                rest("now", "pay application", diff["problem_count"], "problems against last month", latest, "pay_app_compare")
             try:
-                errors = money.pay_app_check_file({"path": str(latest)})["arithmetic_errors"]
-            except ToolError:
-                errors = []  # no retainage column: the arithmetic needs a rate from the user
-            for error in errors[:10]:
+                sums = money.pay_app_check_file({"path": str(latest)})
+            except ToolError as exc:
+                if "retainage_percent" not in str(exc):
+                    raise
+                add("check", "pay application", "arithmetic not checked: the sheet has no retainage column, so a rate is needed", latest, "pay_app_check_file")
+                return
+            for error in sums["arithmetic_errors"][:10]:
                 add("now", "pay application", error, latest, "pay_app_check_file")
+            rest("now", "pay application", sums["arithmetic_error_count"], "arithmetic errors", latest, "pay_app_check_file")
 
         attempt(latest, application)
 

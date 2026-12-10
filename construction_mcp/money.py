@@ -28,6 +28,10 @@ COLUMNS = [
 ]
 
 
+MAX_FILE_LINES = 5000
+SHOWN = 60  # the most of any one list sent back to the assistant; counts say how many there are
+
+
 def _clean(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip().lower()
 
@@ -129,7 +133,7 @@ def pay_app_check_file(args: dict[str, Any]) -> dict[str, Any]:
         "retainage_percent": retainage,
         "stored_materials_retainage_percent": args.get("stored_materials_retainage_percent", retainage),
         "previous_certificates": args.get("previous_certificates", 0),
-    })
+    }, max_lines=MAX_FILE_LINES)
     errors = []
     for stated, worked in zip(lines, result["lines"]):
         if _off(stated["stated_to_date"], worked["completed_and_stored_to_date"]):
@@ -145,8 +149,17 @@ def pay_app_check_file(args: dict[str, Any]) -> dict[str, Any]:
     ):
         if _off(totals.get(key), worked_total):
             errors.append(f"total row: {label} shows {totals[key]:,.2f}, the lines add to {worked_total:,.2f}")
+    if len(result["lines"]) > SHOWN:
+        # the summary and the checks cover every line; show the ones worth reading
+        over = [l for l in result["lines"] if l["balance_to_finish"] < 0]
+        billed = sorted((l for l in result["lines"] if l["balance_to_finish"] >= 0), key=lambda l: -l["this_period"])
+        shown = (over + billed)[:SHOWN]
+        result["lines_not_shown"] = len(result["lines"]) - len(shown)
+        result["lines_note"] = "Showing over-billed lines first, then the largest billings this period. Totals and checks include every line."
+        result["lines"] = shown
+    result["warning_count"], result["warnings"] = len(result["warnings"]), result["warnings"][:SHOWN]
     result.update(
-        sheet=app["sheet"], columns_found=app["columns_found"], line_count=len(lines), arithmetic_errors=errors,
+        sheet=app["sheet"], columns_found=app["columns_found"], line_count=len(lines), arithmetic_error_count=len(errors), arithmetic_errors=errors[:SHOWN],
         retainage_percent_used=retainage,
         retainage_note="Worked back from the sheet's retainage column; confirm it against the contract." if inferred else "As given.",
     )
@@ -188,8 +201,13 @@ def pay_app_compare(args: dict[str, Any]) -> dict[str, Any]:
         if k not in seen:
             problems.append({"line": line["description"], "issue": "line removed", "detail": f"was {line['scheduled_value']:,.2f}"})
     moves.sort(key=lambda m: -m["billed_this_period"])
+    counts: dict[str, int] = {}
+    for p in problems:
+        counts[p["issue"]] = counts.get(p["issue"], 0) + 1
     return {
-        "problems": problems,
+        "problem_count": len(problems),
+        "problem_counts": counts,
+        "problems": problems[:SHOWN],
         "largest_billing_this_period": moves[:15],
         "scheduled_total_was": round(sum(l["scheduled_value"] for l in old["lines"]), 2),
         "scheduled_total_now": round(sum(l["scheduled_value"] for l in new["lines"]), 2),

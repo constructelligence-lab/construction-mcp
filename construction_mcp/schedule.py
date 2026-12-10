@@ -9,7 +9,7 @@ the scheduling software itself calculated whenever the file carries it.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Iterable
 
@@ -143,15 +143,14 @@ def workdays_between(start: date, end: date) -> int:
 # --------------------------------------------------------------------------- readers
 
 def _date(text: str | None) -> date | None:
-    if not text:
+    """The day from "2026-03-02", "2026-03-02 08:00" or "2026-03-02T08:00:00". Called for every date in a file, so no strptime."""
+    found = re.match(r"\s*(\d{4})-(\d{1,2})-(\d{1,2})(?![\d-])", text or "")
+    if not found:
         return None
-    text = text.strip()
-    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(text[: len(datetime(2000, 1, 1).strftime(fmt))], fmt).date()
-        except ValueError:
-            continue
-    return None
+    try:
+        return date(*map(int, found.groups()))
+    except ValueError:
+        return None
 
 
 def _dec(text: str | None, default: Decimal = ZERO) -> Decimal:

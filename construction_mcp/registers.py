@@ -190,7 +190,8 @@ def log_aging(args: dict[str, Any]) -> dict[str, Any]:
         "open": len(open_items),
         "overdue": sum(1 for i in open_items if i["days_late"]),
         "no_due_date": sum(1 for i in open_items if i["due"] is None),
-        "by_person": sorted(people.values(), key=lambda p: (-p["days_late_total"], -p["open"])),
+        "people": len(people),
+        "by_person": sorted(people.values(), key=lambda p: (-p["days_late_total"], -p["open"]))[:25],
         "open_by_age_days": ages,
         "items": open_items[:100],
         "closed_average_days": round(sum(turnarounds) / len(turnarounds), 1) if turnarounds else None,
@@ -258,8 +259,10 @@ def compliance_expiry(args: dict[str, Any]) -> dict[str, Any]:
             current += 1
     return {
         "as_of": today.isoformat(), "warn_days": warn,
-        "expired": sorted(expired, key=lambda r: r["days"]), "expiring_soon": sorted(soon, key=lambda r: r["days"]),
-        "current": current, "no_date": missing,
+        "expired_count": len(expired), "expiring_soon_count": len(soon), "no_date_count": len(missing),
+        # most recently lapsed first: those are the ones still likely to be on site
+        "expired": sorted(expired, key=lambda r: -r["days"])[:60], "expiring_soon": sorted(soon, key=lambda r: r["days"])[:60],
+        "current": current, "no_date": missing[:60],
         "notes": notes + ["A date is not proof of cover: check limits, endorsements and additional insured wording with your broker."],
     }
 
