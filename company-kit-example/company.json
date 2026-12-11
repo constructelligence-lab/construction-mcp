@@ -1,0 +1,5 @@
+{
+  "name": "Example Builders",
+  "instructions": "Show money in US dollars with commas. Date letters as 4 March 2026. Our standard retainage is 5%. Send contract notices to the project executive for review before they go out.",
+  "disable": []
+}

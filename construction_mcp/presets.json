@@ -1,0 +1,87 @@
+{
+  "microsoft365": {
+    "title": "Microsoft 365 (SharePoint, OneDrive for Business)",
+    "base_url": "https://graph.microsoft.com/v1.0",
+    "auth": {"type": "oauth2", "grant": "client_credentials", "token_url": "https://login.microsoftonline.com/${MS_TENANT_ID}/oauth2/v2.0/token", "client_id_env": "MS_CLIENT_ID", "client_secret_env": "MS_CLIENT_SECRET", "scope": "https://graph.microsoft.com/.default"},
+    "paging": {"type": "next_url", "next": "@odata.nextLink"},
+    "items": "value",
+    "resources": {
+      "sites": {"path": "/sites", "query": {"search": "{q}"}, "defaults": {"q": "*"}},
+      "libraries": {"path": "/sites/{site_id}/drives"},
+      "root": {"path": "/drives/{drive_id}/root/children"},
+      "folder": {"path": "/drives/{drive_id}/items/{item_id}/children"}
+    },
+    "download": "/drives/{drive_id}/items/{item_id}/content",
+    "paths": ["/sites", "/drives"]
+  },
+  "google_drive": {
+    "title": "Google Drive",
+    "base_url": "https://www.googleapis.com/drive/v3",
+    "auth": {"type": "oauth2", "grant": "refresh_token", "token_url": "https://oauth2.googleapis.com/token", "client_id_env": "GOOGLE_CLIENT_ID", "client_secret_env": "GOOGLE_CLIENT_SECRET", "refresh_token_env": "GOOGLE_REFRESH_TOKEN"},
+    "paging": {"type": "cursor", "param": "pageToken", "next": "nextPageToken", "size_param": "pageSize", "size": 100},
+    "items": "files",
+    "resources": {
+      "files": {"path": "/files", "query": {"q": "trashed=false", "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}},
+      "search": {"path": "/files", "query": {"q": "trashed=false and name contains '{name}'", "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}},
+      "folder": {"path": "/files", "query": {"q": "'{folder_id}' in parents and trashed=false", "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}}
+    },
+    "download": "/files/{file_id}?alt=media",
+    "paths": ["/files", "/drives"]
+  },
+  "box": {
+    "title": "Box",
+    "base_url": "https://api.box.com/2.0",
+    "auth": {"type": "oauth2", "grant": "client_credentials", "token_url": "https://api.box.com/oauth2/token", "client_id_env": "BOX_CLIENT_ID", "client_secret_env": "BOX_CLIENT_SECRET", "extra": {"box_subject_type": "enterprise", "box_subject_id": "${BOX_ENTERPRISE_ID}"}},
+    "paging": {"type": "offset", "param": "offset", "size_param": "limit", "size": 100},
+    "items": "entries",
+    "resources": {
+      "folder": {"path": "/folders/{folder_id}/items", "defaults": {"folder_id": "0"}},
+      "search": {"path": "/search", "query": {"query": "{q}"}}
+    },
+    "download": "/files/{file_id}/content",
+    "paths": ["/folders", "/files", "/search"]
+  },
+  "smartsheet": {
+    "title": "Smartsheet",
+    "base_url": "https://api.smartsheet.com/2.0",
+    "auth": {"type": "bearer", "token_env": "SMARTSHEET_TOKEN"},
+    "resources": {
+      "sheets": {"path": "/sheets", "items": "data", "paging": {"type": "page", "param": "page", "size_param": "pageSize", "size": 100}},
+      "rows": {"path": "/sheets/{sheet_id}", "items": "rows", "cells": {"columns": "columns", "cells": "cells", "id": "columnId", "column_id": "id", "title": "title"}}
+    },
+    "paths": ["/sheets", "/reports", "/workspaces", "/folders"]
+  },
+  "companycam": {
+    "title": "CompanyCam",
+    "base_url": "https://api.companycam.com/v2",
+    "auth": {"type": "bearer", "token_env": "COMPANYCAM_TOKEN"},
+    "paging": {"type": "page", "param": "page", "size_param": "per_page", "size": 50},
+    "resources": {
+      "projects": {"path": "/projects"},
+      "photos": {"path": "/projects/{project_id}/photos"}
+    },
+    "paths": ["/projects", "/photos"]
+  },
+  "asana": {
+    "title": "Asana",
+    "base_url": "https://app.asana.com/api/1.0",
+    "auth": {"type": "bearer", "token_env": "ASANA_TOKEN"},
+    "paging": {"type": "cursor", "param": "offset", "next": "next_page.offset", "size_param": "limit", "size": 100},
+    "items": "data",
+    "resources": {
+      "projects": {"path": "/projects"},
+      "tasks": {"path": "/projects/{project_id}/tasks", "query": {"opt_fields": "name,due_on,completed,assignee.name"}}
+    },
+    "paths": ["/projects", "/tasks", "/workspaces"]
+  },
+  "jira": {
+    "title": "Jira Cloud",
+    "base_url": "https://${JIRA_SITE}.atlassian.net/rest/api/3",
+    "auth": {"type": "basic", "user_env": "JIRA_EMAIL", "password_env": "JIRA_API_TOKEN"},
+    "resources": {
+      "projects": {"path": "/project/search", "items": "values", "paging": {"type": "offset", "param": "startAt", "size_param": "maxResults", "size": 50}},
+      "issues": {"path": "/search/jql", "items": "issues", "query": {"jql": "project = \"{project}\" ORDER BY created DESC", "fields": "summary,status,assignee,duedate,created"}, "paging": {"type": "cursor", "param": "nextPageToken", "next": "nextPageToken", "size_param": "maxResults", "size": 100}}
+    },
+    "paths": ["/issue", "/project", "/search"]
+  }
+}

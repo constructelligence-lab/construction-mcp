@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "construction": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp",
+        "construction-mcp",
+        "--edition",
+        "offline",
+        "--folder",
+        "${CLAUDE_PROJECT_DIR:-.}"
+      ]
+    }
+  }
+}

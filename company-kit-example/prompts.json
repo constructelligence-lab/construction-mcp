@@ -1,0 +1,12 @@
+[
+  {
+    "name": "weekly_owner_report",
+    "title": "Weekly owner report",
+    "description": "Our one-page Friday report for the owner.",
+    "arguments": [
+      {"name": "project", "description": "Project name"},
+      {"name": "schedule", "description": "This week's schedule file", "required": false}
+    ],
+    "text": "Write our weekly owner report for {project}. Use these headings: Progress this week, Next two weeks, Schedule, Cost and changes, Open items needing the owner. If a schedule file is given ({schedule}), check it with schedule_check and take dates from the tool. One page. Do not invent anything; write 'not provided' where you have no information."
+  }
+]
