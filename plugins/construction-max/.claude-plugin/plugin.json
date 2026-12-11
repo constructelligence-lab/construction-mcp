@@ -1,0 +1,10 @@
+{
+  "name": "construction-max",
+  "version": "0.6.0",
+  "description": "Construction tools with file creation and Procore and Autodesk.",
+  "author": {
+    "name": "Constructelligence"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/constructelligence-lab/construction-mcp"
+}

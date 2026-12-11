@@ -1,0 +1,18 @@
+{
+  "name": "constructelligence",
+  "owner": {
+    "name": "Constructelligence"
+  },
+  "plugins": [
+    {
+      "name": "construction",
+      "source": "./plugins/construction",
+      "description": "Offline and read-only: schedules, pay apps, bids, specs, contracts and takeoff."
+    },
+    {
+      "name": "construction-max",
+      "source": "./plugins/construction-max",
+      "description": "Adds file creation and read-only Procore and Autodesk."
+    }
+  ]
+}

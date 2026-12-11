@@ -1,0 +1,15 @@
+{
+  "field_app": {
+    "title": "Our field app (replace with your own API)",
+    "base_url": "https://api.example.com/v1",
+    "auth": {"type": "header", "header": "X-API-Key", "token_env": "FIELD_APP_KEY"},
+    "paging": {"type": "page", "param": "page", "size_param": "per_page", "size": 100},
+    "items": "data",
+    "resources": {
+      "jobs": {"path": "/jobs"},
+      "timesheets": {"path": "/jobs/{job_id}/timesheets"}
+    },
+    "download": "/documents/{document_id}/file",
+    "paths": ["/jobs"]
+  }
+}

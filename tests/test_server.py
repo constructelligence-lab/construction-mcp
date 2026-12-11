@@ -99,7 +99,10 @@ class Protocol(unittest.TestCase):
             self.assertFalse(tool["inputSchema"]["additionalProperties"], tool["name"])
 
     def test_no_outbound_network_code(self):
-        files = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "construction_mcp").glob("*.py")}
+        files = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "construction_mcp").rglob("*.py")}
+        # only the max edition's connectors may call out, and the offline edition never loads them
+        files.pop("connectors.py")
+        files.pop("connections.py")
         source = "".join(files.values())
         # it may listen (HTTP mode) but never calls out
         for module in ("socket", "urllib.request", "http.client", "requests", "httpx", "aiohttp", "urllib3", "ssl", "subprocess", "ftplib", "smtplib"):
@@ -263,7 +266,8 @@ class Tools(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 4, "method": "prompts/get", "params": {"name": "no_such_prompt"}},
         )
         names = [p["name"] for p in replies[1]["result"]["prompts"]]
-        self.assertEqual(names, ["draft_rfi", "check_pay_application", "review_change_order", "schedule_review", "quantity_takeoff"])
+        self.assertEqual(names, ["draft_rfi", "check_pay_application", "review_change_order", "schedule_review", "quantity_takeoff",
+                                 "schedule_update_review", "level_bids", "build_submittal_register", "contract_deadlines", "daily_report"])
         self.assertTrue(all("render" not in p for p in replies[1]["result"]["prompts"]))
         message = replies[2]["result"]["messages"][0]
         self.assertEqual(message["role"], "user")

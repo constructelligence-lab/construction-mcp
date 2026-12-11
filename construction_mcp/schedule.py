@@ -9,7 +9,7 @@ the scheduling software itself calculated whenever the file carries it.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Iterable
 
@@ -27,10 +27,11 @@ def _start_from(kind: str, pred_es: Decimal, pred_ef: Decimal, lag: Decimal, dur
     return {"FS": pred_ef + lag, "SS": pred_es + lag, "FF": pred_ef + lag - duration, "SF": pred_es + lag - duration}[kind]
 
 
-def run_cpm(acts: dict[str, dict[str, Any]], start_at: dict[str, Decimal] | None = None) -> dict[str, Any]:
+def run_cpm(acts: dict[str, dict[str, Any]], start_at: dict[str, Decimal] | None = None, finish_by: dict[str, Decimal] | None = None) -> dict[str, Any]:
     """Forward and backward pass. ``acts`` maps id -> {"duration": Decimal, "preds": [(id, type, lag)]}.
 
     ``start_at`` pins an activity's early start no earlier than a value (used for work already in progress).
+    ``finish_by`` caps an activity's late finish (a finish-no-later-than date), which can make float negative.
     """
     for key, a in acts.items():
         for pred, _, _ in a["preds"]:
@@ -67,7 +68,7 @@ def run_cpm(acts: dict[str, dict[str, Any]], start_at: dict[str, Decimal] | None
 
     lf: dict[str, Decimal] = {}
     for k in reversed(order):
-        a, late = acts[k], finish
+        a, late = acts[k], min(finish, (finish_by or {}).get(k, finish))
         for s, kind, lag in succs[k]:
             sls, slf = lf[s] - acts[s]["duration"], lf[s]
             late = min(late, {"FS": sls - lag, "SS": sls - lag + a["duration"], "FF": slf - lag, "SF": slf - lag + a["duration"]}[kind])
@@ -105,17 +106,24 @@ def open_ends(acts: dict[str, dict[str, Any]], succs: dict[str, list[tuple[str, 
     return starts, finishes
 
 
-def workday(start: date, offset: int, workdays_only: bool = True) -> date:
-    """The date ``offset`` working days from ``start`` (Monday to Friday, no holidays)."""
+WEEK = frozenset(range(5))  # Monday to Friday
+
+
+def workday(start: date, offset: int, workdays_only: bool = True, week: frozenset = WEEK, holidays: frozenset = frozenset()) -> date:
+    """The date ``offset`` working days from ``start`` on the given work week, skipping holidays."""
     if not workdays_only:
         return start + timedelta(days=offset)
+
+    def off(d: date) -> bool:
+        return d.weekday() not in week or d in holidays
+
     day = start
-    while day.weekday() >= 5:
+    while off(day):
         day += timedelta(days=1)
     step = 1 if offset >= 0 else -1
     for _ in range(abs(offset)):
         day += timedelta(days=step)
-        while day.weekday() >= 5:
+        while off(day):
             day += timedelta(days=step)
     return day
 
@@ -135,15 +143,14 @@ def workdays_between(start: date, end: date) -> int:
 # --------------------------------------------------------------------------- readers
 
 def _date(text: str | None) -> date | None:
-    if not text:
+    """The day from "2026-03-02", "2026-03-02 08:00" or "2026-03-02T08:00:00". Called for every date in a file, so no strptime."""
+    found = re.match(r"\s*(\d{4})-(\d{1,2})-(\d{1,2})(?![\d-])", text or "")
+    if not found:
         return None
-    text = text.strip()
-    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(text[: len(datetime(2000, 1, 1).strftime(fmt))], fmt).date()
-        except ValueError:
-            continue
-    return None
+    try:
+        return date(*map(int, found.groups()))
+    except ValueError:
+        return None
 
 
 def _dec(text: str | None, default: Decimal = ZERO) -> Decimal:
@@ -194,6 +201,12 @@ def parse_xer(text: str, project: str | None = None) -> dict[str, Any]:
     status_map = {"TK_Complete": "complete", "TK_Active": "in progress", "TK_NotStart": "not started"}
     type_map = {"TT_Task": "task", "TT_Rsrc": "task", "TT_Mile": "milestone", "TT_FinMile": "milestone", "TT_LOE": "level of effort", "TT_WBS": "summary"}
 
+    wbs = {w.get("wbs_id", ""): w.get("wbs_name", "") for w in tables.get("PROJWBS", [])}
+    costs: dict[Any, tuple[Decimal, Decimal]] = {}
+    for r in tables.get("TASKRSRC", []):
+        budget, actual = costs.get(r.get("task_id"), (ZERO, ZERO))
+        costs[r.get("task_id")] = (budget + _dec(r.get("target_cost")), actual + _dec(r.get("act_reg_cost")) + _dec(r.get("act_ot_cost")))
+
     acts: dict[str, dict[str, Any]] = {}
     by_task_id: dict[str, str] = {}
     for t in tables["TASK"]:
@@ -220,6 +233,10 @@ def parse_xer(text: str, project: str | None = None) -> dict[str, Any]:
             "baseline_finish": None,
             "has_resource": t.get("task_id") in resourced,
             "preds": [],
+            "wbs": wbs.get(t.get("wbs_id", ""), ""),
+            "percent": _dec(t.get("phys_complete_pct")),
+            "budget_cost": costs.get(t.get("task_id"), (ZERO, ZERO))[0],
+            "actual_cost": costs.get(t.get("task_id"), (ZERO, ZERO))[1],
         }
     task_calendar = {t.get("task_id", ""): t.get("clndr_id") for t in tables["TASK"]}
     external = 0
@@ -257,8 +274,8 @@ def parse_mspdi(text: str) -> dict[str, Any]:
     """Read a Microsoft Project XML (MSPDI) file."""
     import xml.etree.ElementTree as ET
 
-    head = text[:4096].upper()
-    if "<!DOCTYPE" in head or "<!ENTITY" in text.upper():
+    upper = text.upper()
+    if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
         raise ToolError("XML with a DOCTYPE or entities is refused; export plain Microsoft Project XML")
     try:
         root = ET.fromstring(text)
@@ -309,6 +326,10 @@ def parse_mspdi(text: str) -> dict[str, Any]:
             "baseline_finish": _date(get(baseline, "Finish")) if baseline is not None else None,
             "has_resource": uid in assigned,
             "preds": [],
+            "wbs": get(t, "WBS") or "",
+            "percent": pct,
+            "budget_cost": _dec(get(t, "Cost")) / 100,  # MSPDI stores money in hundredths
+            "actual_cost": _dec(get(t, "ActualCost")) / 100,
         }
         for link in t.findall(q("PredecessorLink"), ns):
             links.append((key, link))

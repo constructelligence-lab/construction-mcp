@@ -1,0 +1,10 @@
+{
+  "name": "construction",
+  "version": "0.6.0",
+  "description": "Offline and read-only construction tools.",
+  "author": {
+    "name": "Constructelligence"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/constructelligence-lab/construction-mcp"
+}

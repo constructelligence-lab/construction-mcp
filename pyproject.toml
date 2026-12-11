@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "construction-mcp"
-version = "0.5.1"
-description = "Offline MCP server with construction reference data, calculators and project records: cost codes, glossary, waste factors, CPM, pay applications, change orders, quantities, and validating and tracing records in the construction schema."
+version = "0.6.0"
+description = "MCP server for contractors: check P6 and MS Project schedules, pay applications, sub bids, specs and contracts from Claude and other AI assistants. Offline edition and Procore/Autodesk edition."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT (code), CC BY 4.0 (data and documentation)" }
@@ -23,6 +23,10 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+pdf = ["pypdf>=6.0,<7"]
+plans = ["pypdf>=6.0,<7", "pypdfium2>=4.30,<6", "pillow>=11,<13"]
+
 [project.urls]
 Homepage = "https://constructelligence.co"
 Repository = "https://github.com/constructelligence-lab/construction-mcp"
@@ -38,5 +42,5 @@ construction-mcp = "construction_mcp.__main__:main"
 packages = ["construction_mcp", "construction_mcp.cschema"]
 
 [tool.setuptools.package-data]
-construction_mcp = ["data/*.csv", "data/*.md"]
+construction_mcp = ["data/*.csv", "data/*.md", "presets.json"]
 "construction_mcp.cschema" = ["schema/*.csv", "*.md"]
