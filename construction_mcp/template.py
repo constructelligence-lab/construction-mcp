@@ -184,10 +184,9 @@ def pay_app_fill_template(args: dict[str, Any]) -> dict[str, Any]:
             sheet.put(office._column(m.group(1)), int(m.group(2)), value)
         # totals and worked-out columns that someone typed, rather than calculated, are now last month's figures
         last = max(line["row"] for line in app["lines"])
-        total_row = next((n for n, row in enumerate(rows[last:], last + 1) if any(isinstance(v, str) and re.search(r"\btotals?\b", v, re.I) for v in row)), None)
         derived = [c for c in ("to_date", "percent", "balance", "retainage") if c in columns]
         check = [(line["row"], c) for line in app["lines"] for c in derived]
-        check += [(total_row, c) for c in ["previous", "this", "stored", *derived] if total_row and c in columns]
+        check += [(total["row"], c) for total in app["total_rows"] for c in ["previous", "this", "stored", *derived] if c in columns]
         stale = [f"{office._name(columns[c])}{row}" for row, c in check
                  if not sheet.is_formula(columns[c], row) and columns[c] < len(rows[row - 1]) and rows[row - 1][columns[c]] not in (None, "")]
         out = io.BytesIO()

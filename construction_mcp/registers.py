@@ -138,7 +138,9 @@ LOG = {
     "due": r"due|required by|date required|response (required|needed)|need(ed)? by",
     "closed": r"date closed|closed (at|on|date)|returned|time resolved|response date|date answered|distributed",
 }
-CLOSED = re.compile(r"closed|answered|approved|complete|void|cancel|distributed", re.I)
+# whole words, so "Incomplete" and "Unanswered" stay open
+CLOSED = re.compile(r"\b(closed|answered|approved|completed?|void(ed)?|cancell?(ed)?|distributed)\b", re.I)
+NOT_YET = re.compile(r"\b(not|pending|awaiting|to be|partially)\b[\W_]*(\w+[\W_]+)?(closed|answered|approved|completed?|distributed)\b", re.I)
 
 
 def log_aging(args: dict[str, Any]) -> dict[str, Any]:
@@ -160,7 +162,7 @@ def log_aging(args: dict[str, Any]) -> dict[str, Any]:
             continue
         if due is None and allow is not None and opened:
             due = date.fromordinal(opened.toordinal() + allow)
-        is_closed = bool(closed) or bool(CLOSED.search(status) and not re.search(r"not |un", status, re.I))
+        is_closed = bool(closed) or bool(CLOSED.search(status) and not NOT_YET.search(status))
         if is_closed:
             if closed and opened:
                 turnarounds.append((closed - opened).days)
@@ -304,6 +306,10 @@ WAIVER = {
 }
 
 
+# what people type in a waiver column when there is no waiver
+NO_WAIVER = re.compile(r"(no|n|false|none|n/?a|nil|missing|outstanding|pending|tbd|-+|(not|awaiting|requested|waiting)\b.*)")
+
+
 def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
     rows, names = records(args, WAIVER, ("vendor", "paid"))
     problems, by_vendor = [], {}
@@ -314,7 +320,12 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
             continue
         kind = str(r.get("kind") or "").strip().lower()
         received = str(r.get("received") or "").strip().lower()
-        has_waiver = bool(kind or received) and received not in ("no", "n", "false", "missing", "outstanding", "pending") and kind not in ("none", "missing", "no")
+        if NO_WAIVER.fullmatch(received):
+            has_waiver = False
+        elif NO_WAIVER.fullmatch(kind):
+            has_waiver, kind = bool(received), ""
+        else:
+            has_waiver = bool(kind or received)
         was_paid = bool(paid) and (r.get("paid_date") not in (None, "") if "paid_date" in names else True)
         covers = office.number(r.get("covers"))
         label = {"vendor": vendor, "period": str(r.get("period") or ""), "amount": paid}
