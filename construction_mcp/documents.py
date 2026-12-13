@@ -15,7 +15,7 @@ from .office import Bold
 from .protocol import ToolError
 from .schedule import workday
 
-SEARCHABLE = (".pdf", ".docx", ".xlsx", ".xlsm", ".txt", ".md", ".csv", ".eml")
+SEARCHABLE = (".pdf", ".docx", ".xlsx", ".xlsm", ".txt", ".md", ".csv", ".eml", ".msg")
 MAX_TEXT = 60000
 
 

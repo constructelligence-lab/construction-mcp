@@ -414,7 +414,7 @@ HEADINGS = {
     "qualifications": r"qualif|clarif|assumption|condition|terms|note",
 }
 RISK = re.compile(r"valid (for|until)|escalat|lead time|deposit|payment (is )?due|not responsible|subject to|bond|overtime|premium|tax(es)?\b", re.I)
-QUOTE_FILES = (".pdf", ".docx", ".eml", ".txt", ".md", ".xlsx", ".csv")
+QUOTE_FILES = (".pdf", ".docx", ".eml", ".msg", ".txt", ".md", ".xlsx", ".csv")
 
 
 def read_quote(path: str) -> dict[str, Any]:
@@ -469,7 +469,7 @@ def bid_collect(args: dict[str, Any]) -> dict[str, Any]:
             raise ToolError("'folder' is not a folder")
         paths = [f["path"] for f in files.list_files({})["files"] if folder in Path(f["path"]).parents and Path(f["path"]).suffix.lower() in QUOTE_FILES]
     if not paths:
-        raise ToolError("no quote files found (PDF, Word, email .eml, Excel or text)")
+        raise ToolError("no quote files found (PDF, Word, .eml or .msg email, Excel or text)")
     quotes, failed = [], []
     for path in paths[:40]:
         try:
@@ -496,7 +496,7 @@ TOOLS = [
          {"path": _APP, "sheet": {"type": "string"}, "retainage_percent": _PCT, "stored_materials_retainage_percent": _PCT, "previous_certificates": {"type": "number", "minimum": 0}}, ["path"]),
     tool("pay_app_compare", "Compare two pay applications", "This month against last month: previous amounts that do not carry forward, changed or new or removed lines, over-billing, and what was billed most.",
          {"previous_path": _APP, "current_path": _APP}, ["previous_path", "current_path"]),
-    tool("bid_collect", "Collect quotes from a folder", "Read every sub quote in a folder (PDF, Word, .eml email with attachments, Excel, text) and pull out totals, line prices, alternates, inclusions, exclusions, qualifications and risky terms, ready for bid_level.",
+    tool("bid_collect", "Collect quotes from a folder", "Read every sub quote in a folder (PDF, Word, .eml or Outlook .msg email with attachments, Excel, text) and pull out totals, line prices, alternates, inclusions, exclusions, qualifications and risky terms, ready for bid_level.",
          {"folder": {"type": "string", "description": "A folder inside the project folder"}, "paths": {"type": "array", "items": {"type": "string"}}}, []),
     tool("bid_level", "Level sub bids", "Compare subcontractor quotes on the same scope list: fill excluded or unstated items with a plug, rank on leveled totals, and flag gaps and outliers. From a sheet (item column, one column per bidder, optional 'Plug' column) or from bids you extract from the quotes yourself.",
          {"path": {"type": "string"},

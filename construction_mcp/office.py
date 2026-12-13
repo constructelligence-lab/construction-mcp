@@ -15,7 +15,7 @@ from html import escape, unescape
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from . import files
+from . import files, outlook
 from .protocol import ToolError
 
 MAX_UNPACKED = 200 * 1024 * 1024
@@ -371,26 +371,34 @@ def read_eml(data: bytes) -> list[str]:
             text = re.sub(r"(?is)<(script|style).*?</\1>", "", text)
             text = re.sub(r"(?i)<(br|/p|/div|/tr|/li)[^>]*>", "\n", text)
             text = unescape(re.sub(r"<[^>]+>", " ", text))
-    out = [f"{head}\n{text}"]
-    for attachment in list(message.iter_attachments())[:20]:
-        name = (attachment.get_filename() or "attachment").replace("\n", " ")
-        payload = attachment.get_payload(decode=True) or b""
-        suffix = name.lower().rsplit(".", 1)[-1]
-        try:
-            if suffix == "pdf":
-                found = "\n".join(p.extract_text() or "" for p in pdf_reader(payload).pages[:200])
-            elif suffix == "docx":
-                found = read_docx(payload)
-            elif suffix in ("xlsx", "xlsm"):
-                found = "\n".join("\t".join("" if v is None else str(v) for v in row) for rows in read_xlsx(payload).values() for row in rows)
-            elif suffix in ("txt", "csv"):
-                found = files.decode(payload)
-            else:
-                found = "(not read)"
-        except Exception as exc:
-            found = f"(could not read: {exc})"
-        out.append(f"[attachment: {name}]\n{found}")
-    return out
+    attachments = [((a.get_filename() or "attachment").replace("\n", " "), a.get_payload(decode=True) or b"") for a in list(message.iter_attachments())[:20]]
+    return [f"{head}\n{text}"] + [_attachment(name, payload) for name, payload in attachments]
+
+
+def read_msg(data: bytes) -> list[str]:
+    """Like read_eml, for an Outlook .msg file."""
+    message, attachments = outlook.read_msg(data)
+    return [message] + [_attachment(name, payload) for name, payload in attachments[:20]]
+
+
+def _attachment(name: str, payload: bytes | None) -> str:
+    suffix = name.lower().rsplit(".", 1)[-1]
+    try:
+        if payload is None:
+            found = "(a forwarded email: not read. Save it on its own to read it)"
+        elif suffix == "pdf":
+            found = "\n".join(p.extract_text() or "" for p in pdf_reader(payload).pages[:200])
+        elif suffix == "docx":
+            found = read_docx(payload)
+        elif suffix in ("xlsx", "xlsm"):
+            found = "\n".join("\t".join("" if v is None else str(v) for v in row) for rows in read_xlsx(payload).values() for row in rows)
+        elif suffix in ("txt", "csv"):
+            found = files.decode(payload)
+        else:
+            found = "(not read)"
+    except Exception as exc:
+        found = f"(could not read: {exc})"
+    return f"[attachment: {name}]\n{found}"
 
 
 def pages(path: str, first: int = 1, last: int | None = None) -> list[tuple[int, str]]:
@@ -414,8 +422,8 @@ def pages(path: str, first: int = 1, last: int | None = None) -> list[tuple[int,
             (n, f"[sheet {name}]\n" + "\n".join("\t".join("" if v is None else str(v) for v in row) for row in rows))
             for n, (name, rows) in enumerate(read_xlsx(found.read_bytes()).items(), 1)
         ]
-    if suffix == ".eml":
-        return list(enumerate(read_eml(found.read_bytes()), 1))
+    if suffix in (".eml", ".msg"):
+        return list(enumerate((read_eml if suffix == ".eml" else read_msg)(found.read_bytes()), 1))
     if suffix in (".txt", ".md", ".csv", ".tsv", ".xml", ".json", ".log"):
         text = files.decode(found.read_bytes())
         return [(n, chunk) for n, chunk in enumerate(text.split("\f"), 1)]
