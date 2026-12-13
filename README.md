@@ -147,7 +147,7 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 | --- | --- |
 | `pay_app_check_file` | Read a pay application spreadsheet, recompute every line and total, and report arithmetic errors, over-billed lines and the payment due. |
 | `pay_app_compare` | This month against last month: previous amounts that do not carry forward, changed or new or removed lines, over-billing, and what was billed most. |
-| `bid_collect` | Read every sub quote in a folder (PDF, Word, .eml email with attachments, Excel, text) and pull out totals, line prices, alternates, inclusions, exclusions, qualifications and risky terms, ready for bid_level. |
+| `bid_collect` | Read every sub quote in a folder (PDF, Word, .eml or Outlook .msg email with attachments, Excel, text) and pull out totals, line prices, alternates, inclusions, exclusions, qualifications and risky terms, ready for bid_level. |
 | `bid_level` | Compare subcontractor quotes on the same scope list: fill excluded or unstated items with a plug, rank on leveled totals, and flag gaps and outliers. |
 | `pay_application` | Check or build a progress payment from schedule of values lines: completed and stored to date, percent complete, balance to finish and retainage per line, and the summary (total earned less retainage, less previous certificates, current payment due, balance to finish including retainage). |
 | `change_order_markup` | Price a change order from direct costs (labor, material, equipment, subcontract) by applying labor burden, overhead, profit, subcontract markup, bond and insurance in a stated order, so the total is reproducible. |
@@ -295,7 +295,7 @@ MIT, plain Python, no framework.
 - **No measuring from drawings.** It reads written quantities and saved markups, and lets the assistant look at pages.
   For scale takeoff see [open-takeoff](https://github.com/constructelligence-lab/open-takeoff); for change order
   tracking, [OpenChangeOrder](https://github.com/constructelligence-lab/openchangeorder).
-- **No `.mpp`, `.xls`, Outlook `.msg` or OCR.** Save as MS Project XML, `.xlsx` or `.eml`.
+- **No `.mpp`, `.xls` or OCR.** Save as MS Project XML or `.xlsx`.
 - **No writing to Procore, Autodesk or any connected service.**
 
 ## Security
