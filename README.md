@@ -12,7 +12,7 @@ runs on your computer.
 
 **Guide:** [constructelligence.co/guides/construction-mcp-server/](https://constructelligence.co/guides/construction-mcp-server/) · More tools: [open-source construction tools](https://constructelligence.co/guides/open-source-construction-tools/)
 
-![tools](https://img.shields.io/badge/tools-52-1f6feb) ![prompts](https://img.shields.io/badge/prompts-10-1f6feb) ![editions](https://img.shields.io/badge/editions-offline%20%2B%20max-1f6feb) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-2ea043) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
+![tools](https://img.shields.io/badge/tools-53-1f6feb) ![prompts](https://img.shields.io/badge/prompts-10-1f6feb) ![editions](https://img.shields.io/badge/editions-offline%20%2B%20max-1f6feb) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-2ea043) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
 
 <p align="center">
   <img src="assets/demo.gif" alt="Illustration with sample data: two schedule files go into the project folder, the question is what slipped and why, and the answer is that the finish slipped 10 working days because excavation finished 5 days late and footings grew from 10 to 15 days" width="100%">
@@ -50,8 +50,8 @@ runs on your computer.
   <img src="assets/editions-light.svg" alt="Offline edition: read-only, no network code, your rules, prompts and tables. Max edition: also creates new files, reads Procore, drives, trackers and your own APIs, and runs your own tools." width="100%">
 </picture>
 
-Start with Offline. Move to Max when you want it to produce files or read your project system. Offline has 52 tools,
-Max has 65.
+Start with Offline. Move to Max when you want it to produce files or read your project system. Offline has 53 tools,
+Max has 66.
 
 ## How it connects
 
@@ -139,6 +139,7 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 | `schedule_trend` | Finish date, completion, critical and negative-float counts across a series of updates, ordered by data date. |
 | `schedule_activities` | Search activities by words, status or date window (for a lookahead), with dates, float, predecessors and successors. |
 | `schedule_costs` | Budget, earned value, actual cost, CPI and estimate at completion from a cost-loaded schedule, by WBS. |
+| `schedule_resources` | Who and what is needed when, from a resource-loaded schedule: budget, actual and remaining hours (or material units) per resource, by month or week, with average and peak numbers on site. |
 | `critical_path` | Run a critical path method forward and backward pass over a list of activities with durations and predecessors (FS, SS, FF or SF, with lags). |
 
 ### Pay applications, bids and cost
@@ -291,7 +292,7 @@ MIT, plain Python, no framework.
 ## What it does not do
 
 - **No advice.** Not legal, engineering or cost advice. Factors and densities are planning values.
-- **No forensic delay analysis** and no resource levelling. Scheduling results are a screen, not a verdict.
+- **No forensic delay analysis** and no resource levelling (`schedule_resources` shows the loading as scheduled). Scheduling results are a screen, not a verdict.
 - **No measuring from drawings.** It reads written quantities and saved markups, and lets the assistant look at pages.
   For scale takeoff see [open-takeoff](https://github.com/constructelligence-lab/open-takeoff); for change order
   tracking, [OpenChangeOrder](https://github.com/constructelligence-lab/openchangeorder).
