@@ -119,7 +119,7 @@ def make(edition: str, out: Path, kit_dir: "Path | None" = None) -> Path:
     for name in ("server.py", "LICENSE", "NOTICE.md", "README.md", "SECURITY.md"):
         entries[name] = (ROOT / name).read_bytes()
     for path in sorted((ROOT / "construction_mcp").rglob("*")):
-        if (path.suffix not in (".py", ".csv", ".md") and path.name != "presets.json") or "__pycache__" in path.parts:
+        if (path.suffix not in (".py", ".csv", ".md") and path.name not in ("presets.json", "dashboard.html")) or "__pycache__" in path.parts:
             continue
         if edition == "offline" and path.name in ("connectors.py", "connections.py", "presets.json"):
             continue

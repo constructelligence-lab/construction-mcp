@@ -30,7 +30,7 @@ from .protocol import ToolError
 
 PRESETS = Path(__file__).with_name("presets.json")
 MAX_DOWNLOAD = 50 * 1024 * 1024
-SAVE_SUFFIXES = (".pdf", ".xlsx", ".csv", ".docx", ".txt", ".xer", ".xml", ".eml", ".png", ".jpg", ".jpeg", ".json")
+SAVE_SUFFIXES = (".pdf", ".xlsx", ".xls", ".csv", ".docx", ".txt", ".xer", ".xml", ".eml", ".png", ".jpg", ".jpeg", ".json")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 _VARIABLE = re.compile(r"\$\{([A-Z][A-Z0-9_]*)\}")
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -150,12 +150,16 @@ def _token(name: str, auth: dict[str, Any]) -> str:
     else:
         form.update(client_id=client, client_secret=secret)
     request = urllib.request.Request(_address(auth["token_url"]), data=urllib.parse.urlencode(form).encode(), method="POST", headers=headers)
-    status, _, data = connectors._open(request)
+    status, reply_headers, data = connectors._send(request)
     try:
         reply = json.loads(data)
         token = reply["access_token"]
     except (ValueError, KeyError, TypeError):
-        raise ToolError(f"{name}: sign-in failed (HTTP {status}). Check the client id, secret and permissions") from None
+        said = connectors._says(data)
+        for secret in (client, secret, form.get("refresh_token", "")):
+            if len(secret) >= 4:
+                said = said.replace(secret, "***")
+        raise ToolError(f"{name}: sign-in failed (HTTP {status}). Check the client id, secret and permissions" + (f". The service said: {said}" if said else "")) from None
     _tokens[name] = (token, time.time() + float(reply.get("expires_in") or 600))
     if reply.get("refresh_token"):
         _rotated[name] = reply["refresh_token"]
@@ -182,17 +186,28 @@ def _signed(name: str, spec: dict[str, Any], url: str, query: dict[str, Any]) ->
     return urllib.request.Request(url, method="GET", headers=headers)
 
 
-def _fail(name: str, status: int, path: str) -> None:
-    hint = {401: "the credentials were rejected", 403: "signed in, but not allowed: check the app's permissions", 404: "not found: check the ids",
-            429: "rate limited: wait a minute and ask for less"}.get(status, "the request failed")
-    raise ToolError(f"HTTP {status} from {name} {path}: {hint}")
+def _fail(name: str, spec: dict[str, Any], status: int, path: str, headers: dict[str, str], data: bytes) -> None:
+    hint = {401: "the credentials were rejected", 403: "signed in, but not allowed: check the app's permissions", 404: "not found: check the ids"}.get(status, "the request failed")
+    raise connectors.ApiError(status, f"HTTP {status} from {name} {path}: {_scrub(connectors._why(status, headers, data, hint), spec)}")
+
+
+def _fetch(name: str, spec: dict[str, Any], url: str, query: dict[str, Any], limit: int = 0) -> tuple[urllib.request.Request, int, dict[str, str], bytes]:
+    """A signed GET. If a sign-in token we had kept is refused, sign in again and try once more."""
+    kept = name in _tokens
+    request = _signed(name, spec, url, query)
+    status, headers, data = connectors._send(request, limit)
+    if status == 401 and kept:
+        _tokens.pop(name, None)
+        request = _signed(name, spec, url, query)
+        status, headers, data = connectors._send(request, limit)
+    return request, status, headers, data
 
 
 def _json(name: str, spec: dict[str, Any], url: str, query: dict[str, Any]) -> Any:
-    status, _, data = connectors._open(_signed(name, spec, url, query))
+    _, status, headers, data = _fetch(name, spec, url, query)
     path = urllib.parse.urlsplit(url).path  # never the query, which may hold a key
     if status >= 300:
-        _fail(name, status, path)
+        _fail(name, spec, status, path, headers, data)
     if len(data) > connectors.MAX_BYTES:
         raise ToolError("the reply is too large; narrow the request or lower the limit")
     try:
@@ -296,7 +311,7 @@ def api_list(args: dict[str, Any]) -> dict[str, Any]:
     if paging.get("size_param"):
         query[paging["size_param"]] = size
     items: list[Any] = []
-    page, more, cursor = 1, False, None
+    page, more, cursor, stopped = 1, False, None, None
     for _ in range(50):
         if kind == "page":
             query[paging["param"]] = page
@@ -304,10 +319,16 @@ def api_list(args: dict[str, Any]) -> dict[str, Any]:
             query[paging["param"]] = len(items)
         elif kind == "cursor" and cursor:
             query[paging["param"]] = cursor
-        if kind == "next_url" and cursor:
-            reply = _json(name, spec, cursor, {})
-        else:
-            reply = _json(name, spec, url, query)
+        try:
+            if kind == "next_url" and cursor:
+                reply = _json(name, spec, cursor, {})
+            else:
+                reply = _json(name, spec, url, query)
+        except ToolError as exc:
+            if not items:
+                raise
+            stopped = str(exc)
+            break
         batch = _dig(reply, items_key) if items_key else reply
         if not isinstance(batch, list):
             return {"connection": name, "resource": resource, "result": reply}
@@ -317,7 +338,9 @@ def api_list(args: dict[str, Any]) -> dict[str, Any]:
         if kind in ("page", "offset"):
             if not paging.get("size_param"):
                 size = max(size, len(batch))
-            more = bool(batch) and len(batch) >= size
+            # where the service gives a total, believe it: some send smaller pages than were asked for
+            total = _dig(reply, paging["total"]) if paging.get("total") else None
+            more = bool(batch) and (len(items) < total if isinstance(total, int) else len(batch) >= size)
         elif kind in ("cursor", "next_url"):
             cursor = _dig(reply, paging["next"])
             more = bool(cursor)
@@ -327,6 +350,8 @@ def api_list(args: dict[str, Any]) -> dict[str, Any]:
             break
         page += 1
     out: dict[str, Any] = {"connection": name, "resource": resource, "count": len(items[:limit]), "more_available": more or len(items) > limit}
+    if stopped:
+        out.update(more_available=True, stopped_early=f"Only part of the list was fetched. {stopped}")
     if args.get("save_as"):
         out["saved_to"] = files.write_new(str(args["save_as"]), _csv(items[:limit]), ".csv")
         out["first_items"] = items[:3]
@@ -346,6 +371,19 @@ def api_get(args: dict[str, Any]) -> dict[str, Any]:
     return {"connection": name, "path": path, "result": _json(name, spec, _address(spec["base_url"]) + path, _extra_query(args, spec))}
 
 
+def _follow(name: str, spec: dict[str, Any], url: str, query: dict[str, Any]) -> tuple[int, dict[str, str], bytes]:
+    request, status, headers, data = _fetch(name, spec, url, query, MAX_DOWNLOAD)
+    for _ in range(3):
+        if status not in (301, 302, 303, 307, 308):
+            break
+        location = urllib.parse.urljoin(request.full_url, headers.get("location", ""))
+        if urllib.parse.urlsplit(location).scheme != "https":
+            raise ToolError("the download was redirected somewhere that is not https; stopped")
+        request = urllib.request.Request(location, headers={"User-Agent": "construction-mcp"})  # no credentials
+        status, headers, data = connectors._send(request, MAX_DOWNLOAD)
+    return status, headers, data
+
+
 def api_download(args: dict[str, Any]) -> dict[str, Any]:
     name, spec = _connection(args)
     if not spec.get("download"):
@@ -355,21 +393,50 @@ def api_download(args: dict[str, Any]) -> dict[str, Any]:
     if suffix not in SAVE_SUFFIXES:
         raise ToolError(f"'save_as' must end in one of: {' '.join(SAVE_SUFFIXES)}")
     files.resolve(target)  # fail before fetching anything
-    url = _address(spec["base_url"]) + _template(spec["download"], _params(args, {}), True)
-    request = _signed(name, spec, url, {})
-    for _ in range(4):
-        status, headers, data = connectors._open(request, MAX_DOWNLOAD)
-        if status not in (301, 302, 303, 307, 308):
-            break
-        location = urllib.parse.urljoin(request.full_url, headers.get("location", ""))
-        if urllib.parse.urlsplit(location).scheme != "https":
-            raise ToolError("the download was redirected somewhere that is not https; stopped")
-        request = urllib.request.Request(location, headers={"User-Agent": "construction-mcp"})  # no credentials
+    params = _params(args, {})
+    url = _address(spec["base_url"]) + _template(spec["download"], params, True)
+    status, headers, data = _follow(name, spec, url, {})
+    export = spec.get("export") or {}
+    if status >= 300 and export and export["when"].encode() in data:
+        # a document made online has no file to download; the service can turn it into one
+        if suffix not in export["types"]:
+            raise ToolError(f"that is an online document: 'save_as' must end in one of {' '.join(export['types'])}")
+        url = _address(spec["base_url"]) + _template(export["path"], params, True)
+        status, headers, data = _follow(name, spec, url, {"mimeType": export["types"][suffix]})
     if status >= 300:
-        _fail(name, status, urllib.parse.urlsplit(url).path)
+        _fail(name, spec, status, urllib.parse.urlsplit(url).path, headers, data)
     if len(data) > MAX_DOWNLOAD:
         raise ToolError(f"the file is over the {MAX_DOWNLOAD // (1024 * 1024)} MB limit")
     return {"connection": name, "saved_to": files.write_new(target, data, suffix), "bytes": len(data)}
+
+
+def try_out(name: str, spec: dict[str, Any]) -> dict[str, Any]:
+    """Sign in and read one thing: the first list that needs nothing from the user."""
+    for resource, item in spec["resources"].items():
+        needed = set(re.findall(r"\{([a-z_]+)\}", item["path"] + json.dumps(list((item.get("query") or {}).values()))))
+        if needed <= set(item.get("defaults") or {}):
+            try:
+                found = api_list({"connection": name, "resource": resource, "limit": 1})
+            except ToolError as exc:
+                return {"ok": False, "error": str(exc)}
+            return {"ok": True, "read": resource, "found": found.get("count", 1)}
+    return {"ok": None, "error": "every resource needs an id, so there is nothing to try without one"}
+
+
+def check() -> list[tuple[str, bool | None, str]]:
+    """(connection, worked, detail) for Procore, Autodesk and every other connection. None means not set up."""
+    status = connection_status({"test": True})
+    out = []
+    for name in ("procore", "autodesk"):
+        tried = status[name].get("test")
+        out.append((name, tried["ok"], f"signed in, {len(tried['visible'] or [])} visible" if tried["ok"] else tried["error"]) if tried else (name, None, "not set up"))
+    for name, entry in status["other_connections"].items():
+        tried = entry.get("test")
+        if not tried:
+            out.append((name, None, "not set up: needs " + ", ".join(entry["set_these_to_connect"])))
+        else:
+            out.append((name, tried["ok"], f"signed in and read {tried['read']}" if tried["ok"] else tried["error"]))
+    return out
 
 
 def connection_status(args: dict[str, Any]) -> dict[str, Any]:
@@ -383,6 +450,10 @@ def connection_status(args: dict[str, Any]) -> dict[str, Any]:
         }
         for name, spec in registry().items()
     }
+    if args.get("test"):
+        for name, spec in registry().items():
+            if not missing(spec):
+                out["other_connections"][name]["test"] = try_out(name, spec)
     return out
 
 

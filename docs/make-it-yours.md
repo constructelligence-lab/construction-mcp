@@ -1,5 +1,10 @@
 # Make it yours
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/company-dark.svg">
+  <img src="../assets/company-light.svg" alt="Write rules, prompts and tables, add APIs and tools in Max, build one installer, and your team double-clicks it." width="100%">
+</picture>
+
 Two ways to change what the server does. Start with the first: you keep getting updates.
 
 ## 1. A company kit (no fork)

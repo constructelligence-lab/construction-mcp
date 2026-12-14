@@ -1,7 +1,7 @@
 """A minimal Model Context Protocol server over stdio.
 
 Standard library only. It speaks JSON-RPC 2.0, one message per line on stdin and stdout, and
-implements what this server needs: ``initialize``, ``ping``, ``tools/list``,
+implements what this server needs, for clients old and new: ``initialize`` or ``server/discover``, ``ping``, ``tools/list``,
 ``tools/call``, ``resources/list``, ``resources/read``, ``prompts/list`` and ``prompts/get``. This module opens no network port and makes no outbound connections: the only process that
 can talk to it is the one that launched it.
 
@@ -17,7 +17,13 @@ from typing import Any, Callable, TextIO
 
 from . import __version__
 
-SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]  # agreed once, by initialize
+# From 2026-07-28 there is no initialize: every request says which version and capabilities it has, in _meta.
+STATELESS_VERSIONS = ["2026-07-28"]
+ALL_VERSIONS = STATELESS_VERSIONS + SUPPORTED_VERSIONS
+META = "io.modelcontextprotocol/"
+CACHE_MS = {"server/discover": 300_000, "tools/list": 300_000, "prompts/list": 300_000, "resources/list": 300_000,
+            "resources/templates/list": 300_000, "resources/read": 0}
 SERVER_NAME = "construction-reference"
 
 PARSE_ERROR = -32700
@@ -25,6 +31,7 @@ INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
+UNSUPPORTED_VERSION = -32022
 RESOURCE_NOT_FOUND = -32002
 
 INSTRUCTIONS = (
@@ -85,6 +92,39 @@ class Server:
             return None  # notifications/initialized, notifications/cancelled and so on need no reply
 
         request_id = message["id"]
+        if stated_version(message) is not None:
+            return self._stateless(request_id, method, params)
+        return self._dispatch(request_id, method, params)
+
+    def _stateless(self, request_id: Any, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        """A 2026-07-28 request: the same answers, checked and labelled as that version asks."""
+        meta = params["_meta"]
+        version = meta[META + "protocolVersion"]
+        if version not in STATELESS_VERSIONS:
+            return _error(request_id, UNSUPPORTED_VERSION, "unsupported protocol version",
+                          {"supported": ALL_VERSIONS, "requested": version})
+        if not isinstance(meta.get(META + "clientCapabilities"), dict):
+            return _error(request_id, INVALID_PARAMS, f"_meta needs {META}clientCapabilities")
+        if method == "server/discover":
+            described = self._initialize({})
+            reply = _result(request_id, {"supportedVersions": STATELESS_VERSIONS, "capabilities": described["capabilities"],
+                                         "instructions": described["instructions"]})
+        elif method in ("initialize", "ping"):  # gone in this version
+            return _error(request_id, METHOD_NOT_FOUND, f"method not found: {method}")
+        else:
+            reply = self._dispatch(request_id, method, params)
+        error = reply.get("error")
+        if error and error["code"] == RESOURCE_NOT_FOUND:
+            reply["error"] = {**error, "code": INVALID_PARAMS, "data": {"uri": params.get("uri")}}
+        if "result" in reply:
+            result = {"resultType": "complete", **reply["result"]}
+            if method in CACHE_MS:  # private: the answers depend on whose folders and kit these are
+                result.update(ttlMs=CACHE_MS[method], cacheScope="private")
+            result["_meta"] = {**result.get("_meta", {}), META + "serverInfo": self._initialize({})["serverInfo"]}
+            reply["result"] = result
+        return reply
+
+    def _dispatch(self, request_id: Any, method: str, params: dict[str, Any]) -> dict[str, Any]:
         try:
             if method == "initialize":
                 return _result(request_id, self._initialize(params))
@@ -104,6 +144,8 @@ class Server:
                 if resource is None:
                     return _error(request_id, RESOURCE_NOT_FOUND, f"resource not found: {params.get('uri')}")
                 content = {"uri": resource["uri"], "mimeType": resource["mimeType"], "text": resource["read"]()}
+                if "_meta" in resource:
+                    content["_meta"] = resource["_meta"]
                 return _result(request_id, {"contents": [content]})
             if method == "prompts/list" and self.prompts:
                 listed = [{k: v for k, v in p.items() if k != "render"} for p in self.prompts]
@@ -183,9 +225,17 @@ class Server:
                 stdout.flush()
 
 
+def stated_version(message: Any) -> Any:
+    """The protocol version a request says it is, or None for a client that agreed one with initialize."""
+    params = message.get("params") if isinstance(message, dict) else None
+    meta = params.get("_meta") if isinstance(params, dict) else None
+    return meta.get(META + "protocolVersion") if isinstance(meta, dict) else None
+
+
 def _result(request_id: Any, result: dict[str, Any]) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
 
-def _error(request_id: Any, code: int, message: str) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
+def _error(request_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+    error = {"code": code, "message": message, **({"data": data} if data is not None else {})}
+    return {"jsonrpc": "2.0", "id": request_id, "error": error}

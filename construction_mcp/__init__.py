@@ -1,3 +1,3 @@
 """construction-reference: a small, offline MCP server with construction reference data and calculators."""
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

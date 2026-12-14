@@ -28,6 +28,8 @@ def date_order(values: list[Any], given: str = "") -> tuple[str, bool]:
             return "dmy", False
         if m and int(m.group(2)) > 12:
             return "mdy", False
+    if any(re.match(r"\d{1,2}\.\d{1,2}\.\d", str(v or "").strip()) for v in values):
+        return "dmy", False  # dots are how day.month.year is written
     return "mdy", any(NUMERIC.match(str(v or "").strip()) for v in values)
 
 
@@ -37,8 +39,8 @@ def parse_date(value: Any, order: str = "mdy") -> date | None:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         text = office.excel_date(value)
         return date.fromisoformat(text) if text and len(text) == 10 and "-" in text else None
-    text = str(value).strip()
-    iso = re.match(r"^(\d{4})-(\d{2})-(\d{2})", text)
+    text = re.sub(r"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[ ,]+", "", str(value).strip(), flags=re.I)
+    iso = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)", text)
     try:
         if iso:
             return date(*map(int, iso.groups()))
@@ -47,9 +49,10 @@ def parse_date(value: Any, order: str = "mdy") -> date | None:
             a, b, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
             month, day = (a, b) if order == "mdy" else (b, a)
             return date(year + 2000 if year < 100 else year, month, day)
-        for fmt in ("%d %b %Y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y", "%d-%b-%Y", "%d-%b-%y"):
+        named = re.sub(r"[ ,]+", " ", text)
+        for fmt in ("%d %b %Y", "%d %B %Y", "%b %d %Y", "%B %d %Y", "%d-%b-%Y", "%d-%b-%y", "%d %b %y"):
             try:
-                return datetime.strptime(text, fmt).date()
+                return datetime.strptime(named, fmt).date()
             except ValueError:
                 continue
     except ValueError:
@@ -138,7 +141,9 @@ LOG = {
     "due": r"due|required by|date required|response (required|needed)|need(ed)? by",
     "closed": r"date closed|closed (at|on|date)|returned|time resolved|response date|date answered|distributed",
 }
-CLOSED = re.compile(r"closed|answered|approved|complete|void|cancel|distributed", re.I)
+# whole words, so "Incomplete" and "Unanswered" stay open
+CLOSED = re.compile(r"\b(closed|answered|approved|completed?|void(ed)?|cancell?(ed)?|distributed)\b", re.I)
+NOT_YET = re.compile(r"\b(not|pending|awaiting|to be|partially)\b[\W_]*(\w+[\W_]+)?(closed|answered|approved|completed?|distributed)\b", re.I)
 
 
 def log_aging(args: dict[str, Any]) -> dict[str, Any]:
@@ -160,7 +165,7 @@ def log_aging(args: dict[str, Any]) -> dict[str, Any]:
             continue
         if due is None and allow is not None and opened:
             due = date.fromordinal(opened.toordinal() + allow)
-        is_closed = bool(closed) or bool(CLOSED.search(status) and not re.search(r"not |un", status, re.I))
+        is_closed = bool(closed) or bool(CLOSED.search(status) and not NOT_YET.search(status))
         if is_closed:
             if closed and opened:
                 turnarounds.append((closed - opened).days)
@@ -301,21 +306,37 @@ WAIVER = {
     "kind": r"waiver type|type of waiver|^type$|waiver$",
     "received": r"waiver (received|date)|received|date of waiver",
     "covers": r"waiver amount|amount waived|through amount",
+    "amount": r"amount|value",  # beside a paid column that only says yes or no
 }
+PAID_YES = re.compile(r"(yes|y|true|x|paid( in full)?)")
+PAID_NO = re.compile(r"(no|n|false|unpaid|not paid|pending|-+)?")
+
+
+# what people type in a waiver column when there is no waiver
+NO_WAIVER = re.compile(r"(no|n|false|none|n/?a|nil|missing|outstanding|pending|tbd|-+|(not|awaiting|requested|waiting)\b.*)")
 
 
 def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
     rows, names = records(args, WAIVER, ("vendor", "paid"))
-    problems, by_vendor = [], {}
+    problems, by_vendor, unwaived = [], {}, 0.0
     for r in rows:
         vendor = str(r.get("vendor") or "").strip()
         paid = office.number(r.get("paid"))
+        flag = str(r.get("paid") if r.get("paid") is not None else "").strip().lower()
+        said = True if PAID_YES.fullmatch(flag) else False if PAID_NO.fullmatch(flag) and "amount" in names else None
+        if said is not None:
+            paid = office.number(r.get("amount"))
         if not vendor or re.fullmatch(r"(grand )?total", vendor, re.I):
             continue
         kind = str(r.get("kind") or "").strip().lower()
         received = str(r.get("received") or "").strip().lower()
-        has_waiver = bool(kind or received) and received not in ("no", "n", "false", "missing", "outstanding", "pending") and kind not in ("none", "missing", "no")
-        was_paid = bool(paid) and (r.get("paid_date") not in (None, "") if "paid_date" in names else True)
+        if NO_WAIVER.fullmatch(received):
+            has_waiver = False
+        elif NO_WAIVER.fullmatch(kind):
+            has_waiver, kind = bool(received), ""
+        else:
+            has_waiver = bool(kind or received)
+        was_paid = said if said is not None else bool(paid) and (r.get("paid_date") not in (None, "") if "paid_date" in names else True)
         covers = office.number(r.get("covers"))
         label = {"vendor": vendor, "period": str(r.get("period") or ""), "amount": paid}
         issue = None
@@ -327,6 +348,8 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
             issue = "unconditional waiver recorded before payment: confirm the money has gone"
         elif was_paid and covers is not None and paid is not None and covers + 0.5 < paid:
             issue = f"waiver covers {covers:,.2f}, less than the {paid:,.2f} paid"
+        if was_paid and (not has_waiver or "unconditional" not in kind):
+            unwaived += paid or 0
         if issue:
             problems.append({**label, "issue": issue})
             total = by_vendor.setdefault(vendor, {"vendor": vendor, "problems": 0, "amount_at_risk": 0.0})
@@ -335,12 +358,13 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
     return {
         "rows": len(rows), "problems": problems[:200],
         "by_vendor": sorted(by_vendor.values(), key=lambda v: -v["amount_at_risk"]),
+        "paid_without_unconditional_waiver": round(unwaived, 2),
         "columns_used": names,
         "note": "Waiver forms and their effect differ by state and country, and some states require set wording. This checks the register, not the documents; not legal advice.",
     }
 
 
-_PATH = {"type": "string", "description": "A .xlsx or .csv export in the project folder"}
+_PATH = {"type": "string", "description": "A .xlsx, .xls or .csv export in the project folder"}
 _ITEMS = {"type": "array", "items": {"type": "object"}, "description": "Or records you already have, e.g. from procore_list"}
 _DATE = {"type": "string", "format": "date", "description": "Defaults to today"}
 _ORDER = {"type": "string", "enum": ["mdy", "dmy"]}

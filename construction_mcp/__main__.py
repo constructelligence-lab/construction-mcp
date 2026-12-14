@@ -10,6 +10,69 @@ from . import files
 from .catalog import EDITIONS, build
 
 
+def _check(company_folder: str) -> int:
+    try:
+        from . import connections
+    except ImportError:
+        print("This is the Offline edition, which has no connections. Install Max to use --check.")
+        return 2
+    try:
+        connections.use(company.load(company_folder, "max").get("connections"))
+    except (ValueError, OSError) as exc:
+        print(f"Could not load the company kit: {exc}")
+        return 2
+    results = connections.check()
+    for name, worked, detail in results:
+        print(f"{ {True: 'OK    ', False: 'FAILED', None: '-     '}[worked]}  {name:<14} {detail}")
+    if not any(worked is not None for _, worked, _ in results):
+        print("\nNothing is set up yet. See docs/connectors.md for the settings each service needs.")
+    return 1 if any(worked is False for _, worked, _ in results) else 0
+
+
+def _report(folder: str, out: str, as_of: "str | None") -> int:
+    from pathlib import Path
+
+    from . import dashboard, overview
+    from .protocol import ToolError
+
+    if not files.configure([folder]):
+        print(f"{folder} is not a folder that can be checked. Choose one job's folder.")
+        return 2
+    try:
+        data = overview.project_overview({"as_of": as_of} if as_of else {})
+    except ToolError as exc:
+        print(exc)
+        return 2
+    path = Path(out).expanduser()
+    number = 1
+    while True:
+        target = path if number == 1 else path.with_name(f"{path.stem}-{number}{path.suffix}")
+        try:
+            with target.open("x", encoding="utf-8") as handle:
+                handle.write(dashboard.page(data))
+            break
+        except FileExistsError:
+            number += 1
+        except OSError as exc:
+            print(f"Could not save the report: {exc}")
+            return 2
+    total = len(data["findings"]) + data["more_findings"]
+    checked, missed = len(data["checked"]), data["not_checked_count"]
+    if not checked and not total:
+        print(f"Nothing was checked, so this says nothing about the job. {missed} files were not recognised.")
+        print("It looks for schedules (.xer, Project XML), pay applications, RFI and submittal logs,")
+        print("insurance and lien waiver registers, and contracts.")
+    else:
+        found = f"{total} {'thing needs' if total == 1 else 'things need'} attention" if total else "Nothing found"
+        print(f"{found}, from {checked} {'file' if checked == 1 else 'files'} checked. {missed} not checked.")
+    for f in data["could_not_read"][:5]:
+        print(f"  could not read {f['file']}: {f['why']}")
+    for f in data["findings"][:8]:
+        print(f"  {f['urgency']:<6}{f['finding']}")
+    print(f"\nFull report: {target.resolve()}")
+    return 0
+
+
 def main(argv: "list[str] | None" = None) -> None:
     parser = argparse.ArgumentParser(
         prog="construction-mcp",
@@ -34,9 +97,27 @@ def main(argv: "list[str] | None" = None) -> None:
                         help="offline (default): read-only, no network. max: can create files and connect to Procore, Autodesk and other APIs")
     parser.add_argument("--folder", action="extend", nargs="*", default=[], help="project folder the server may use; repeat or list several (or $CONSTRUCTION_MCP_FOLDER)")
     parser.add_argument("--company", default=env("CONSTRUCTION_MCP_COMPANY", ""), help="your company kit folder: house rules, prompts, tables, connections and tools (or $CONSTRUCTION_MCP_COMPANY)")
+    parser.add_argument("--check", action="store_true", help="try every connection that is set up (reads only), print what worked, and stop")
+    parser.add_argument("--report", metavar="FOLDER", help="check a project folder, save a one-page report as HTML, and stop (no AI and no network)")
+    parser.add_argument("--out", default="construction-report.html", help="where --report saves (default construction-report.html; never replaces a file)")
+    parser.add_argument("--as-of", help="date to judge lateness and expiry by, YYYY-MM-DD (default today)")
+    parser.add_argument("--connect", nargs="?", const="all", metavar="APP",
+                        help="print how to add this server to an AI app (claude-desktop, claude-code, codex, gemini, vscode, cursor) and stop")
     args = parser.parse_args(argv)
 
+    if args.check:
+        raise SystemExit(_check(args.company))
+    if args.report:
+        raise SystemExit(_report(args.report, args.out, args.as_of))
+
     folders = files.configure(args.folder or env("CONSTRUCTION_MCP_FOLDER", "").split(os.pathsep))
+    if args.connect:
+        from . import connect
+
+        asked = [f for f in args.folder or env("CONSTRUCTION_MCP_FOLDER", "").split(os.pathsep) if f]
+        if asked and len(folders) < len(asked):
+            parser.error("a --folder was refused (see above): give one job's folder, not your whole home folder or a drive")
+        raise SystemExit(connect.show(args.connect, [str(f) for f in folders], args.edition, args.company))
     private = bool(folders) or args.edition == "max"
     if args.http and private and not args.token:
         parser.error("over HTTP, project folders and the max edition need --token: otherwise anyone who can reach the port can read them")

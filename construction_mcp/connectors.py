@@ -63,10 +63,75 @@ def _open(request: urllib.request.Request, limit: int = 0) -> tuple[int, dict[st
         raise ToolError(f"could not reach the server: {getattr(error, 'reason', error)}") from None
 
 
+class ApiError(ToolError):
+    """The service answered, and said no."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+_sleep = time.sleep  # tests replace it
+BUSY = (429, 502, 503, 504)
+LONGEST_WAIT = 20  # seconds; a chat will not sit through more
+
+
+def _wait(headers: dict[str, str], attempt: int) -> float:
+    """How long the service asked us to stay away. Procore gives the time its limit resets, most give seconds."""
+    try:
+        if headers.get("retry-after"):
+            return max(0.0, float(headers["retry-after"]))
+        if headers.get("x-rate-limit-reset"):
+            return max(0.0, float(headers["x-rate-limit-reset"]) - time.time())
+    except ValueError:
+        pass
+    return 1.0 + attempt * 2
+
+
+def _send(request: urllib.request.Request, limit: int = 0) -> tuple[int, dict[str, str], bytes]:
+    """``_open``, waiting and trying again when the service is busy or the line drops. Every request is a read."""
+    for attempt in range(3):
+        try:
+            status, headers, data = _open(request, limit) if limit else _open(request)
+        except ToolError:
+            if attempt:
+                raise
+            _sleep(1)
+            continue
+        if status not in BUSY or attempt == 2 or _wait(headers, attempt) > LONGEST_WAIT:
+            break
+        _sleep(_wait(headers, attempt))
+    return status, headers, data
+
+
+def _says(data: bytes) -> str:
+    """The service's own words about what was wrong, which usually name the missing permission or setting."""
+    try:
+        reply = json.loads(data)
+    except ValueError:
+        return ""
+    for _ in range(3):
+        if isinstance(reply, list):
+            reply = reply[0] if reply else ""
+        elif isinstance(reply, dict):
+            reply = next((reply[k] for k in ("error_description", "developerMessage", "errorMessage", "message", "errorMessages", "errors", "error", "detail", "title") if reply.get(k)), "")
+    return " ".join(str(reply).split())[:300] if isinstance(reply, str) else ""
+
+
+def _why(status: int, headers: dict[str, str], data: bytes, hint: str) -> str:
+    if status == 429:
+        hint = f"rate limited: try again in about {int(_wait(headers, 2)) + 1} seconds, and ask for less"
+    said = _says(data)
+    for secret in [_env(n) for n in ("PROCORE_CLIENT_SECRET", "PROCORE_ACCESS_TOKEN", "APS_CLIENT_SECRET", "APS_ACCESS_TOKEN")] + [t for t, _ in _tokens.values()]:
+        if len(secret) >= 4:
+            said = said.replace(secret, "***")
+    return f"{hint}. The service said: {said}" if said else hint
+
+
 def _request(base: str, path: str, query: dict[str, Any] | None = None, headers: dict[str, str] | None = None, body: bytes | None = None) -> tuple[dict[str, str], Any]:
     url = base + path + ("?" + urllib.parse.urlencode(query, doseq=True) if query else "")
     request = urllib.request.Request(url, data=body, method="POST" if body is not None else "GET", headers={"Accept": "application/json", "User-Agent": "construction-mcp", **(headers or {})})
-    status, reply_headers, data = _open(request)
+    status, reply_headers, data = _send(request)
     if len(data) > MAX_BYTES:
         raise ToolError("the reply is too large; narrow the request with filters or a smaller limit")
     if status >= 300:
@@ -74,9 +139,8 @@ def _request(base: str, path: str, query: dict[str, Any] | None = None, headers:
             401: "the credentials were rejected",
             403: "signed in, but not allowed: check the app's permissions on this company or project. Some Autodesk endpoints need a user's token (APS_ACCESS_TOKEN)",
             404: "not found: check the project and company ids",
-            429: "rate limited: wait a minute and ask for less",
         }.get(status, "the request failed")
-        raise ToolError(f"HTTP {status} from {urllib.parse.urlsplit(base).hostname}{path}: {hint}")
+        raise ApiError(status, f"HTTP {status} from {urllib.parse.urlsplit(base).hostname}{path}: {_why(status, reply_headers, data, hint)}")
     try:
         return reply_headers, json.loads(data or b"null")
     except ValueError:
@@ -92,6 +156,18 @@ def _token(key: str, url_base: str, path: str, form: dict[str, str], headers: di
         raise ToolError("sign-in did not return an access token")
     _tokens[key] = (reply["access_token"], time.time() + float(reply.get("expires_in") or 600))
     return reply["access_token"]
+
+
+def _fresh(key: str, call: Any) -> Any:
+    """Run a signed request; if a token we had kept is refused, sign in again and try once more."""
+    kept = key in _tokens
+    try:
+        return call()
+    except ApiError as error:
+        if error.status != 401 or not kept:
+            raise
+        _tokens.pop(key, None)
+        return call()
 
 
 def _procore_hosts() -> tuple[str, str]:
@@ -113,27 +189,33 @@ def _procore(path: str, query: dict[str, Any], company_id: str) -> tuple[dict[st
     if not procore_ready():
         raise ToolError("Procore is not connected. The user needs to add a Procore app's client id and secret in the extension settings (see docs/connectors.md)")
     login, api = _procore_hosts()
-    token = _env("PROCORE_ACCESS_TOKEN") or _token(
-        "procore:" + login, login, "/oauth/token",
-        {"grant_type": "client_credentials", "client_id": _env("PROCORE_CLIENT_ID"), "client_secret": _env("PROCORE_CLIENT_SECRET")}, {},
-    )
-    headers = {"Authorization": f"Bearer {token}"}
-    if company_id:
-        headers["Procore-Company-Id"] = company_id
-    return _request(api, path, query, headers)
+    def call() -> tuple[dict[str, str], Any]:
+        token = _env("PROCORE_ACCESS_TOKEN") or _token(
+            "procore:" + login, login, "/oauth/token",
+            {"grant_type": "client_credentials", "client_id": _env("PROCORE_CLIENT_ID"), "client_secret": _env("PROCORE_CLIENT_SECRET")}, {},
+        )
+        headers = {"Authorization": f"Bearer {token}"}
+        if company_id:
+            headers["Procore-Company-Id"] = company_id
+        return _request(api, path, query, headers)
+
+    return _fresh("procore:" + login, call)
 
 
 def _autodesk(path: str, query: dict[str, Any] | None = None, body: dict[str, Any] | None = None) -> Any:
     if not autodesk_ready():
         raise ToolError("Autodesk is not connected. The user needs to add an APS app's client id and secret in the extension settings (see docs/connectors.md)")
-    token = _env("APS_ACCESS_TOKEN")
-    if not token:
-        basic = base64.b64encode(f"{_env('APS_CLIENT_ID')}:{_env('APS_CLIENT_SECRET')}".encode()).decode()
-        token = _token("aps", AUTODESK, "/authentication/v2/token", {"grant_type": "client_credentials", "scope": "data:read account:read"}, {"Authorization": f"Basic {basic}"})
-    headers = {"Authorization": f"Bearer {token}"}
-    if body is not None:
-        headers["Content-Type"] = "application/json"
-    return _request(AUTODESK, path, query, headers, json.dumps(body).encode() if body is not None else None)[1]
+    def call() -> Any:
+        token = _env("APS_ACCESS_TOKEN")
+        if not token:
+            basic = base64.b64encode(f"{_env('APS_CLIENT_ID')}:{_env('APS_CLIENT_SECRET')}".encode()).decode()
+            token = _token("aps", AUTODESK, "/authentication/v2/token", {"grant_type": "client_credentials", "scope": "data:read account:read"}, {"Authorization": f"Basic {basic}"})
+        headers = {"Authorization": f"Bearer {token}"}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        return _request(AUTODESK, path, query, headers, json.dumps(body).encode() if body is not None else None)[1]
+
+    return _fresh("aps", call)
 
 
 # --------------------------------------------------------------------------- tools
@@ -186,6 +268,13 @@ PROCORE_RESOURCES = {
 }
 
 
+def _listed(resource: str, items: list[Any], limit: int, more: bool, stopped: str | None) -> dict[str, Any]:
+    out = {"resource": resource, "count": len(items[:limit]), "more_available": more or len(items) > limit, "items": items[:limit]}
+    if stopped:
+        out.update(more_available=True, stopped_early=f"Only part of the list was fetched. {stopped}")
+    return out
+
+
 def procore_list(args: dict[str, Any]) -> dict[str, Any]:
     resource = str(args.get("resource") or "")
     if resource not in PROCORE_RESOURCES:
@@ -201,19 +290,30 @@ def procore_list(args: dict[str, Any]) -> dict[str, Any]:
         else:
             query["project_id"] = project
     items: list[Any] = []
-    page, more = 1, False
+    page, more, stopped = 1, False, None
     while len(items) < limit:
-        headers, reply = _procore(template, {**query, "page": page, "per_page": 100}, company)
+        try:
+            headers, reply = _procore(template, {**query, "page": page, "per_page": 100}, company)
+        except ToolError as exc:
+            if not items:
+                raise
+            stopped = str(exc)
+            break
         batch = reply.get("data", reply) if isinstance(reply, dict) else reply
         if not isinstance(batch, list):
             return {"resource": resource, "result": reply}
         items.extend(batch)
         total = headers.get("total")
-        more = len(batch) == 100 and (not total or int(total) > len(items))
+        if total:
+            more = bool(batch) and int(total) > len(items)
+        elif "link" in headers:
+            more = 'rel="next"' in headers["link"]
+        else:
+            more = len(batch) == 100
         if not more:
             break
         page += 1
-    return {"resource": resource, "count": len(items[:limit]), "more_available": more or len(items) > limit, "items": items[:limit]}
+    return _listed(resource, items, limit, more, stopped)
 
 
 def procore_get(args: dict[str, Any]) -> dict[str, Any]:
@@ -249,24 +349,24 @@ def autodesk_list(args: dict[str, Any]) -> dict[str, Any]:
         "contracts": lambda: (f"/cost/v1/containers/{guid()}/contracts", 100),
     }
     items: list[Any] = []
-    more = False
-    if resource == "rfis":
-        path = f"/construction/rfis/v3/projects/{guid()}/search:rfis"
+    more, stopped = False, None
+    if resource == "rfis" or resource in offsets:
+        path, size = (f"/construction/rfis/v3/projects/{guid()}/search:rfis", 100) if resource == "rfis" else offsets[resource]()
         while len(items) < limit:
-            reply = _autodesk(path, body={**query, "limit": min(100, limit - len(items)), "offset": len(items)})
-            batch = reply.get("results", []) if isinstance(reply, dict) else []
-            items.extend(batch)
-            more = bool(batch) and (reply.get("pagination") or {}).get("totalResults", 0) > len(items)
-            if not more:
+            try:
+                if resource == "rfis":
+                    reply = _autodesk(path, body={**query, "limit": min(size, limit - len(items)), "offset": len(items)})
+                else:
+                    reply = _autodesk(path, {**query, "limit": size, "offset": len(items)})
+            except ToolError as exc:
+                if not items:
+                    raise
+                stopped = str(exc)
                 break
-    elif resource in offsets:
-        path, size = offsets[resource]()
-        while len(items) < limit:
-            reply = _autodesk(path, {**query, "limit": size, "offset": len(items)})
             batch = reply if isinstance(reply, list) else reply.get("results", reply.get("data", []))
             items.extend(batch)
             total = None if isinstance(reply, list) else (reply.get("pagination") or {}).get("totalResults")
-            more = len(batch) == size and (total is None or total > len(items))
+            more = bool(batch) and (total > len(items) if total is not None else len(batch) >= size)
             if not more:
                 break
     else:
@@ -284,7 +384,7 @@ def autodesk_list(args: dict[str, Any]) -> dict[str, Any]:
         reply = _autodesk(path, query)
         items = reply.get("data", []) if isinstance(reply, dict) else []
         more = bool(isinstance(reply, dict) and (reply.get("links") or {}).get("next"))
-    return {"resource": resource, "count": len(items[:limit]), "more_available": more or len(items) > limit, "items": items[:limit]}
+    return _listed(resource, items, limit, more, stopped)
 
 
 def autodesk_get(args: dict[str, Any]) -> dict[str, Any]:
@@ -322,7 +422,7 @@ def _tool(name: str, title: str, description: str, properties: dict[str, Any], r
 
 
 TOOLS = [
-    _tool("connection_status", "What is connected", "Which services are set up: Procore, Autodesk and every other connection, with the resources each offers. With test=true, signs in to Procore and Autodesk and lists the companies or hubs visible.",
+    _tool("connection_status", "What is connected", "Which services are set up: Procore, Autodesk and every other connection, with the resources each offers. With test=true, signs in to every one that is set up and reads one thing, to show whether it really works.",
           {"test": {"type": "boolean", "default": False}}, []),
     _tool("procore_list", "List from Procore", "Read records from Procore: " + ", ".join(PROCORE_RESOURCES) + ". Start with companies, then projects. Read-only.",
           {"resource": {"type": "string", "enum": list(PROCORE_RESOURCES)}, "company_id": _STR, "project_id": _STR, "query": _QUERY, "limit": _LIMIT}, ["resource"]),

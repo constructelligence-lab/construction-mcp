@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import documents, drawings, estimating, money, overview, records, registers, schedule_tools, template, tools
+from . import dashboard, documents, drawings, estimating, money, overview, records, registers, schedule_tools, template, tools
 
 EDITIONS = ("offline", "max")
 _MODULES = (overview, tools, estimating, schedule_tools, money, template, documents, drawings, registers, records)
@@ -41,7 +41,7 @@ def build(edition: str = "offline", kit: dict[str, Any] | None = None) -> tuple[
         gone = {t["name"] for t in kit["tools"]} | set(kit["disable"])
         listed = [t for t in listed if t["name"] not in gone] + [t for t in kit["tools"] if t["name"] not in kit["disable"]]
         handlers = {name: h for name, h in {**handlers, **kit["handlers"]}.items() if name not in kit["disable"]}
-    return listed, handlers, tools.RESOURCES + records.RESOURCES
+    return listed, handlers, tools.RESOURCES + records.RESOURCES + [dashboard.RESOURCE]
 
 
 TOOLS, HANDLERS, RESOURCES = build("offline")

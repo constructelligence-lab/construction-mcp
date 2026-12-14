@@ -63,8 +63,8 @@ class Protocol(unittest.TestCase):
         )
         self.assertIn("resources", replies[0]["result"]["capabilities"])
         uris = [r["uri"] for r in replies[1]["result"]["resources"]]
-        self.assertEqual(len(uris), 10)
-        self.assertTrue(all(u.startswith(("construction-reference://data/", "construction-reference://schema/")) for u in uris))
+        self.assertEqual(len(uris), 11)
+        self.assertTrue(all(u.startswith(("construction-reference://data/", "construction-reference://schema/", "ui://construction/")) for u in uris))
         content = replies[2]["result"]["contents"][0]
         self.assertEqual(content["mimeType"], "text/csv")
         self.assertTrue(content["text"].startswith("term,category,definition"))

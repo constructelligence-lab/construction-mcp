@@ -15,7 +15,7 @@ from .office import Bold
 from .protocol import ToolError
 from .schedule import workday
 
-SEARCHABLE = (".pdf", ".docx", ".xlsx", ".xlsm", ".txt", ".md", ".csv", ".eml")
+SEARCHABLE = (".pdf", ".docx", ".xlsx", ".xlsm", ".xls", ".txt", ".md", ".csv", ".eml", ".msg")
 MAX_TEXT = 60000
 
 
@@ -78,10 +78,15 @@ TYPES = [
     ("Schedule / procedure", r"schedule|procedure|method statement"),
 ]
 SECTION = re.compile(r"^\s*SECTION\s+(\d{2}[ .]?\d{2}[ .]?\d{2}(?:\.\d+)?|\d{5})\s*(?:[-–—:]\s*)?(.*)$", re.I)
-ARTICLE = re.compile(r"^\s*(\d\.\d{1,2})\s+([A-Z][A-Z0-9 ,&/'()\-]{2,80})\s*$")
+ARTICLE = re.compile(r"^\s*(\d\.\d{1,2})\s+([A-Z][A-Za-z0-9 ,&/'()\-]{2,80}?)\s*[:.]?\s*$")
 ITEM = re.compile(r"^\s*([A-Z])\.\s+(.*)$")
 SUBITEM = re.compile(r"^\s*(\d{1,2})\.\s+(.*)$")
 FOOTER = re.compile(r"^\s*(\d{2} ?\d{2} ?\d{2} ?- ?\d+|page \d+( of \d+)?)\s*$", re.I)
+
+
+def _is_heading(text: str) -> bool:
+    """All capitals or Title Case. A numbered sentence is neither."""
+    return all(not w[0].isalpha() or w[0].isupper() or w in ("and", "or", "of", "for", "the", "to", "in", "on", "with") for w in text.split())
 
 
 def submittal_register(args: dict[str, Any]) -> dict[str, Any]:
@@ -126,7 +131,7 @@ def submittal_register(args: dict[str, Any]) -> dict[str, Any]:
                     sections[section] = title
                     continue
                 m = ARTICLE.match(line)
-                if m:
+                if m and _is_heading(m.group(2)):
                     close()
                     article, article_name = m.group(1), m.group(2).strip()
                     if "SUBMITTAL" not in article_name.upper():
@@ -168,11 +173,27 @@ def _page(args: dict[str, Any], key: str, rows: list[Any]) -> dict[str, Any]:
 
 # --------------------------------------------------------------------------- notice clauses
 
-_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fourteen": 14,
-          "fifteen": 15, "twenty": 20, "twenty-one": 21, "twenty-eight": 28, "thirty": 30, "forty-five": 45, "sixty": 60, "ninety": 90}
+_UNITS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), 1)}
+_TENS = {w: n * 10 for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_ORDINALS = {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
+_ANY = "|".join(sorted([*_UNITS, *_TENS, *_ORDINALS, "hundred"], key=len, reverse=True))
+_SPELLED = rf"\b(?:{_ANY})(?:(?:\s+and\s+|[\s-]+)(?:{_ANY}))*\b"
+# "seven (7) days", "14-day", "thirty (30) consecutive days", "the fifth (5th) day", "one hundred and twenty days"
 PERIOD = re.compile(
-    r"(?:(?P<word>\b(?:" + "|".join(sorted(_WORDS, key=len, reverse=True)) + r")\b)\s*)?(?:\(?(?P<num>\d{1,3})\)?\s*)?"
-    r"(?P<kind>(?:calendar|working|business)[\s-]+)?(?P<unit>days?|hours?|weeks?|months?)\b", re.I)
+    rf"(?:(?P<word>{_SPELLED})[\s-]*)?(?:\(?\b(?P<num>\d{{1,3}})(?:st|nd|rd|th)?\)?[\s-]*)?"
+    r"(?P<kind>(?:(?:calendar|working|business|consecutive|additional|further|full|successive|clear)[\s-]+)*)(?P<unit>days?|hours?|weeks?|months?)\b", re.I)
+
+
+def _spelled(words: str) -> int | None:
+    total = 0
+    for word in re.split(r"[\s-]+", words.lower()):
+        if word == "hundred":
+            total = (total or 1) * 100
+        else:
+            total += _UNITS.get(word) or _TENS.get(word) or _ORDINALS.get(word) or 0
+    return total or None
+
+
 CUES = {
     "notice of claim or delay": r"claim|delay|extension of time|time extension|compensation event",
     "change or variation": r"change order|change directive|variation|changed condition|extra work|instruction",
@@ -200,11 +221,12 @@ def contract_notices(args: dict[str, Any]) -> dict[str, Any]:
             for sentence in re.split(r"(?<=[.;])\s+(?=[A-Z(])", flat):
                 periods = []
                 for m in PERIOD.finditer(sentence):
-                    n = int(m.group("num")) if m.group("num") else _WORDS.get((m.group("word") or "").lower())
+                    n = int(m.group("num")) if m.group("num") else _spelled(m.group("word") or "")
                     if n is None:
                         continue
-                    kind = (m.group("kind") or "").strip(" -").lower()
-                    periods.append({"number": n, "unit": m.group("unit").lower().rstrip("s") + "s", "day_type": "working" if kind in ("working", "business") else (kind or "not stated")})
+                    kind = m.group("kind").lower()
+                    day_type = "working" if re.search("working|business", kind) else "calendar" if "calendar" in kind else "not stated"
+                    periods.append({"number": n, "unit": m.group("unit").lower().rstrip("s") + "s", "day_type": day_type})
                 if not periods or not re.search(r"notice|notify|notif|within|not later than|no later than|before|after|in writing", sentence, re.I):
                     continue
                 topics = [name for name, pattern in CUES.items() if re.search(pattern, sentence, re.I)]
@@ -375,7 +397,7 @@ _PATH = {"type": "string", "description": "A file in the project folder"}
 TOOLS = [
     tool("list_files", "List project files", "The folders the user opened to this server and the files in them. Call this to find a schedule, spec, contract or pay application.",
          {"contains": {"type": "string", "description": "Only names containing this"}}, []),
-    tool("read_document", "Read a document", "Text of a PDF, Word, Excel, CSV or text file, by page.",
+    tool("read_document", "Read a document", "Text of a PDF, Word, Excel (.xlsx or .xls), email, CSV or text file, by page.",
          {"path": _PATH, "first_page": {"type": "integer", "minimum": 1}, "last_page": {"type": "integer", "minimum": 1}}, ["path"]),
     tool("search_documents", "Search project documents", "Find words across specs, contracts, minutes and logs in the project folder, with file, page and snippet to cite.",
          {"query": {"type": "string"}, "paths": {"type": "array", "items": {"type": "string"}}, "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, ["query"]),
@@ -397,7 +419,7 @@ TOOLS = [
 WRITE_TOOLS = [
     tool("save_document", "Save a Word document", "Write a new .docx in the project folder: daily report, RFI, notice letter, meeting minutes, schedule narrative. Never overwrites.",
          {"out_path": {"type": "string"}, "title": {"type": "string"},
-          "sections": {"type": "array", "items": {"type": "object", "properties": {"heading": {"type": "string"}, "text": {"type": "string"}, "bullets": {"type": "array", "items": {"type": "string"}}, "table": {"type": "array", "items": {"type": "array"}}}}}},
+          "sections": {"type": "array", "items": {"type": "object", "properties": {"heading": {"type": "string"}, "text": {"type": "string"}, "bullets": {"type": "array", "items": {"type": "string"}}, "table": {"type": "array", "items": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "number"}]}}}}}}},
          ["out_path", "title", "sections"], WRITES),
     tool("save_spreadsheet", "Save an Excel workbook", "Write a new .xlsx in the project folder: submittal register, bid leveling sheet, takeoff, action log. Never overwrites.",
          {"out_path": {"type": "string"}, "sheets": {"type": "object", "description": "sheet name -> rows of cells; first row is the heading"}}, ["out_path", "sheets"], WRITES),

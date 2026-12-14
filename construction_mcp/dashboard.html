@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>What needs attention</title>
+<style>
+:root{--panel:#f7f6f3;--card:#fff;--ink:#141413;--soft:#5e5d59;--faint:#8c8b85;--line:#e7e5df;--tint:#f1efea;--now:#bd2c20;--soon:#a4540f;--check:#8c8b85;--ok:#1b7a52}
+@media (prefers-color-scheme:dark){:root{--panel:#1f1e1d;--card:#292826;--ink:#f2f0ea;--soft:#b9b7b0;--faint:#8a8880;--line:#3a3936;--tint:#363532;--now:#ff7263;--soon:#e5a664;--check:#8a8880;--ok:#5cc894}}
+:root[data-theme=light]{--panel:#f7f6f3;--card:#fff;--ink:#141413;--soft:#5e5d59;--faint:#8c8b85;--line:#e7e5df;--tint:#f1efea;--now:#bd2c20;--soon:#a4540f;--check:#8c8b85;--ok:#1b7a52}
+:root[data-theme=dark]{--panel:#1f1e1d;--card:#292826;--ink:#f2f0ea;--soft:#b9b7b0;--faint:#8a8880;--line:#3a3936;--tint:#363532;--now:#ff7263;--soon:#e5a664;--check:#8a8880;--ok:#5cc894}
+*{box-sizing:border-box}
+body{margin:0;background:var(--panel);color:var(--ink);font:15px/1.45 var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif)}
+main{max-width:880px;margin:0 auto;padding:24px}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.022em;font-weight:600;margin:0 0 4px}
+h2{font-size:13px;font-weight:600;color:var(--soft);margin:24px 0 8px}
+p{margin:0}
+.sub{color:var(--soft)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:20px}
+.tile,.list{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.tile{padding:14px 16px}
+.tile b{display:block;font-size:28px;font-weight:600;letter-spacing:-.022em;font-variant-numeric:tabular-nums}
+.tile span{color:var(--soft);font-size:13px}
+.item{display:flex;gap:12px;padding:12px 16px;align-items:flex-start}
+.item+.item{border-top:1px solid var(--line)}
+.dot{width:8px;height:8px;border-radius:4px;margin-top:7px;flex:none}
+.now .dot{background:var(--now)}.soon .dot{background:var(--soon)}.check .dot{background:var(--check)}
+.what{flex:1;min-width:0;overflow-wrap:anywhere}
+.where{color:var(--faint);font-size:12.5px;margin-top:2px}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--tint);border:0;border-radius:16px;padding:5px 12px;cursor:pointer;flex:none}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.note{color:var(--faint);font-size:12.5px;margin-top:24px}
+@media print{body{background:#fff}button{display:none}}
+</style>
+</head>
+<body>
+<main id="app"><p class="sub">Waiting for the project check…</p></main>
+<script>
+"use strict";
+// Text from project files is only ever set with textContent, never parsed as HTML.
+const app = document.getElementById("app");
+let inChat = false;
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+const number = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
+const plural = (n, one, many) => number(n) + " " + (n === 1 ? one : many || one + "s");
+
+const TILES = [
+  ["paid_without_waiver", "paid without an unconditional lien waiver", number],
+  ["billed_over_value", "billed over the scheduled value", number],
+  ["previous_not_supported", "claimed as previous that last month does not show", number],
+  ["finish_slip_working_days", "working days the finish slipped", number],
+  ["overdue_items", "RFIs and submittals overdue", number],
+  ["expired_policies", "insurance policies expired", number],
+];
+
+function render(data) {
+  app.textContent = "";
+  const all = data.findings || [];
+  const total = all.length + (data.more_findings || 0);
+  const none = !total && !(data.checked || []).length;
+    app.append(el("h1", total ? plural(total, "thing needs", "things need") + " attention" : none ? "Nothing was checked" : "Nothing found in what was checked"));
+  app.append(el("p", none
+      ? "No file here could be checked. It looks for schedules (.xer, Project XML), pay applications, RFI and submittal logs, insurance and lien waiver registers, and contracts. This says nothing about the job."
+      : "Checked " + plural((data.checked || []).length, "file") + " as of " + data.as_of + ".", "sub"));
+
+  const headline = data.headline || {};
+  const tiles = el("div", null, "tiles");
+  for (const [key, label, show] of TILES) {
+    if (!headline[key]) continue;
+    const tile = el("div", null, "tile");
+    tile.append(el("b", show(headline[key])), el("span", label));
+    tiles.append(tile);
+  }
+  if (tiles.childElementCount) app.append(tiles);
+
+  for (const [urgency, title] of [["now", "Act now"], ["soon", "Coming up"], ["check", "Worth checking"]]) {
+    const rows = all.filter((f) => f.urgency === urgency);
+    if (!rows.length) continue;
+    app.append(el("h2", title + " · " + rows.length));
+    const list = el("div", null, "list");
+    for (const f of rows) {
+      const item = el("div", null, "item " + urgency);
+      const what = el("div", null, "what");
+      what.append(el("div", f.finding.charAt(0).toUpperCase() + f.finding.slice(1)), el("div", f.area + " · " + f.file, "where"));
+      item.append(el("span", null, "dot"), what);
+      if (inChat) {
+        const ask = el("button", "Explain");
+        ask.addEventListener("click", () => request("ui/message", { role: "user", content: [{ type: "text", text: 'Show me the detail behind "' + f.finding + '" in ' + f.file + " (use " + f.for_detail + "), and what to do next." }] }));
+        item.append(ask);
+      }
+      list.append(item);
+    }
+    app.append(list);
+  }
+  if (data.more_findings) app.append(el("p", "And " + plural(data.more_findings, "more finding") + " not shown.", "note"));
+
+  const missed = [...(data.could_not_read || []).map((f) => f.file + " (could not read)"), ...(data.not_checked || [])];
+  if (missed.length) {
+    app.append(el("h2", "Not checked · " + Math.max(data.not_checked_count || 0, missed.length)));
+    app.append(el("p", missed.join(", "), "sub"));
+  }
+  app.append(el("p", "A screen, not advice. Nothing listed does not mean nothing is wrong. Made with construction-mcp, free and open source: github.com/constructelligence-lab/construction-mcp", "note"));
+  resize();
+}
+
+// ---- in chat: the MCP Apps protocol (2026-01-26). In a saved report the data is already here.
+let nextId = 1;
+const waiting = new Map();
+const send = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+function request(method, params) {
+  const id = nextId++;
+  send({ id, method, params });
+  return new Promise((resolve) => waiting.set(id, resolve));
+}
+const resize = () => inChat && send({ method: "ui/notifications/size-changed", params: { height: Math.ceil(document.body.getBoundingClientRect().height) } });
+
+function dress(context) {
+  if (!context) return;
+  if (context.theme) document.documentElement.dataset.theme = context.theme;
+  const font = context.styles && context.styles.variables && context.styles.variables["--font-sans"];
+  if (font) document.documentElement.style.setProperty("--font-sans", font);
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const m = event.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.method === "ui/notifications/tool-result") {
+    const data = m.params && m.params.structuredContent;
+    if (data) render(data);
+    else app.textContent = "The check did not finish.";
+  } else if (m.method === "ui/notifications/host-context-changed") {
+    dress(m.params);
+  } else if (m.method && m.id !== undefined) {
+    send({ id: m.id, result: {} }); // ping and ui/resource-teardown
+  } else if (waiting.has(m.id)) {
+    waiting.get(m.id)(m.result || {});
+    waiting.delete(m.id);
+  }
+});
+
+const saved = /*REPORT_DATA*/null;
+if (saved) {
+  render(saved);
+} else {
+  inChat = true;
+  request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "construction-overview", version: "1.0.0" }, appCapabilities: { availableDisplayModes: ["inline"] } })
+    .then((result) => { dress(result.hostContext); send({ method: "ui/notifications/initialized", params: {} }); });
+  new ResizeObserver(resize).observe(document.body);
+}
+</script>
+</body>
+</html>
