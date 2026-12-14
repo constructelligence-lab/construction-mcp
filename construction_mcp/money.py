@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import statistics
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -220,10 +221,16 @@ def _key(line: dict[str, Any]) -> str:
 def pay_app_compare(args: dict[str, Any]) -> dict[str, Any]:
     old = read_pay_app(args.get("previous_path"))
     new = read_pay_app(args.get("current_path"))
-    before = {_key(l): l for l in old["lines"]}
+    # item numbers often restart (change orders, divisions), so then the description has to tell lines apart
+    repeated = {k for lines in (old["lines"], new["lines"]) for k, n in Counter(map(_key, lines)).items() if n > 1}
+
+    def key(line: dict[str, Any]) -> str:
+        return f"{_key(line)} {_clean(line['description'])}" if _key(line) in repeated else _key(line)
+
+    before = {key(l): l for l in old["lines"]}
     seen, problems, moves = set(), [], []
     for line in new["lines"]:
-        k = _key(line)
+        k = key(line)
         prior = before.get(k)
         if prior is None:
             problems.append({"line": line["description"], "issue": "new line", "detail": f"scheduled {line['scheduled_value']:,.2f}: needs an approved change order or a reallocation"})

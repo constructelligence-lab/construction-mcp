@@ -37,8 +37,8 @@ def parse_date(value: Any, order: str = "mdy") -> date | None:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         text = office.excel_date(value)
         return date.fromisoformat(text) if text and len(text) == 10 and "-" in text else None
-    text = str(value).strip()
-    iso = re.match(r"^(\d{4})-(\d{2})-(\d{2})", text)
+    text = re.sub(r"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[ ,]+", "", str(value).strip(), flags=re.I)
+    iso = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)", text)
     try:
         if iso:
             return date(*map(int, iso.groups()))
@@ -47,9 +47,10 @@ def parse_date(value: Any, order: str = "mdy") -> date | None:
             a, b, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
             month, day = (a, b) if order == "mdy" else (b, a)
             return date(year + 2000 if year < 100 else year, month, day)
-        for fmt in ("%d %b %Y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y", "%d-%b-%Y", "%d-%b-%y"):
+        named = re.sub(r"[ ,]+", " ", text)
+        for fmt in ("%d %b %Y", "%d %B %Y", "%b %d %Y", "%B %d %Y", "%d-%b-%Y", "%d-%b-%y", "%d %b %y"):
             try:
-                return datetime.strptime(text, fmt).date()
+                return datetime.strptime(named, fmt).date()
             except ValueError:
                 continue
     except ValueError:
