@@ -8,73 +8,12 @@
 </picture>
 
 **Ask your AI to check the schedule, the pay app, the bids, the spec and the contract.** Free, open source (MIT),
-runs on your computer.
+runs on your computer. The picture above uses the made-up sample project in [`examples/`](examples/).
 
-**Guide:** [constructelligence.co/guides/construction-mcp-server/](https://constructelligence.co/guides/construction-mcp-server/) · More tools: [open-source construction tools](https://constructelligence.co/guides/open-source-construction-tools/)
+[**Install**](#install) · [What you can ask](#what-you-can-ask) · [Connections](#connections) · [Security](#security) ·
+[Guide](https://constructelligence.co/guides/construction-mcp-server/)
 
-![tools](https://img.shields.io/badge/tools-53-1f6feb) ![prompts](https://img.shields.io/badge/prompts-10-1f6feb) ![editions](https://img.shields.io/badge/editions-offline%20%2B%20max-1f6feb) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-2ea043) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-6e7781)
-
-<p align="center">
-  <img src="assets/demo.gif" alt="Illustration with sample data: two schedule files go into the project folder, the question is what slipped and why, and the answer is that the finish slipped 10 working days because excavation finished 5 days late and footings grew from 10 to 15 days" width="100%">
-</p>
-
-## What you can ask
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/jobs-dark.svg">
-  <img src="assets/jobs-light.svg" alt="Eight jobs: schedule slips, sub overbilling, bid leveling, submittal registers, contract notices, drawing changes, insurance and waivers, and order quantities." width="100%">
-</picture>
-
-<details>
-<summary>The same list as text, with what you get back</summary>
-
-| You say | You get |
-| --- | --- |
-| "Is this schedule any good?" (P6 `.xer` or MS Project XML) | DCMA 14-point check, driving path, bad statusing |
-| "What slipped since last month, and why?" | Days the finish moved and the activities that drove it |
-| "Did the sub overbill?" (Excel pay apps) | Arithmetic errors, previous amounts that don't carry forward, lines over value |
-| "Who's actually cheapest?" | Bids leveled, with every exclusion and gap |
-| "What do I have to submit?" (specs) | A submittal register with section, paragraph and page |
-| "What do I lose if I miss it?" (contract) | Notice periods quoted by clause, dated from the event |
-| "What changed in this drawing set?" | Sheets added and removed, notes changed, a red and blue overlay |
-| "Who's sitting on our RFIs?" | Overdue items and days late by person |
-| "Whose insurance has lapsed? Who owes a lien waiver?" | Expired and expiring cover, payments with no waiver |
-| "How much do I order?" | Quantities, truck loads and bags, imperial or metric, with the working shown |
-
-</details>
-
-## Two editions
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/editions-dark.svg">
-  <img src="assets/editions-light.svg" alt="Offline edition: read-only, no network code, your rules, prompts and tables. Max edition: also creates new files, reads Procore, drives, trackers and your own APIs, and runs your own tools." width="100%">
-</picture>
-
-Start with Offline. Move to Max when you want it to produce files or read your project system. Offline has 53 tools,
-Max has 66.
-
-## How it connects
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/connect-dark.svg">
-  <img src="assets/connect-light.svg" alt="Your AI app, such as Claude Desktop, Claude Code, Cursor or VS Code, talks to construction-mcp on your computer, which reads your project folder. In Max it also reads Procore, Autodesk, drives, trackers and your own APIs. ChatGPT cannot run a local server." width="100%">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
-  <img src="assets/flow-light.svg" alt="You ask what slipped, the app picks schedule_compare, the server reads both files and calculates, you get the answer with its causes." width="100%">
-</picture>
-
-Your question and whatever a tool returns go to the AI model your app uses. The server itself sends nothing in the
-Offline edition.
-
-**ChatGPT:** from what we found, ChatGPT connects only to MCP servers at a web address, not to one on your computer.
-[Hosted](#host-it-online), it could use the calculators and reference tools, but not your files. We have not tried it.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/answers-dark.svg">
-  <img src="assets/answers-light.svg" alt="Six sample answers: two pay application errors, Apex cheapest after leveling, 5 days to give notice, an expired insurance policy, 3 overdue RFIs and 5 concrete submittals." width="100%">
-</picture>
+![tools](https://img.shields.io/badge/tools-53-141413) ![prompts](https://img.shields.io/badge/prompts-10-141413) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-1b7a52) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-8c8b85)
 
 ## Install
 
@@ -111,18 +50,62 @@ Use `construction-max@constructelligence` for Max. Both need [uv](https://docs.a
 Add `"--edition", "max"` for Max. Without uv: clone the repository and run `python3 server.py --folder /path`
 (Python 3.9 or later; everything except PDF reading works with nothing installed).
 
-## Try it with the sample project
+## Try it
 
-Point the folder at [`examples/`](examples/) (made-up data) and ask:
+Point the project folder at [`examples/`](examples/) and ask:
 
-- **"What needs my attention?"** One answer across everything: the slipped finish, the two pay app errors, overdue RFIs, expired insurance, missing waivers and the 5-day notice clause.
-- "Compare the baseline and update 1 schedules." The finish moved **10 working days**: excavation finished 5 days late and footings grew by 5.
-- "Check pay app 2 against pay app 1." **Concrete's previous amount does not carry forward** and **steel is billed over its value**.
-- "Collect the quotes in the quotes folder." One is an email, and its exclusions come out.
-- "Who is late on RFIs?" and "Whose insurance has lapsed?" (the sample dates are in spring 2026).
-- "Level the drywall bids." Birch quotes lowest, but **Apex is cheapest once Birch's exclusions are priced**.
+> What needs my attention?
+
+One answer across everything: the slipped finish, two pay application errors, overdue RFIs, expired insurance,
+missing waivers and a 5-day notice clause.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/answers-dark.svg">
+  <img src="assets/answers-light.svg" alt="Six sample answers: two pay application errors, Apex cheapest after leveling, 5 days to give notice, an expired insurance policy, 3 overdue RFIs and 5 concrete submittals." width="100%">
+</picture>
+
+## What you can ask
+
+| You say | You get |
+| --- | --- |
+| "Is this schedule any good?" (P6 `.xer` or MS Project XML) | DCMA 14-point check, driving path, bad statusing |
+| "What slipped since last month, and why?" | Days the finish moved and the activities that drove it |
+| "Did the sub overbill?" (Excel pay apps) | Arithmetic errors, previous amounts that don't carry forward, lines over value |
+| "Who's actually cheapest?" | Bids leveled, with every exclusion and gap |
+| "What do I have to submit?" (specs) | A submittal register with section, paragraph and page |
+| "What do I lose if I miss it?" (contract) | Notice periods quoted by clause, dated from the event |
+| "What changed in this drawing set?" | Sheets added and removed, notes changed, a red and blue overlay |
+| "Who's sitting on our RFIs?" | Overdue items and days late by person |
+| "Whose insurance has lapsed? Who owes a lien waiver?" | Expired and expiring cover, payments with no waiver |
+| "How much do I order?" | Quantities, truck loads and bags, imperial or metric, with the working shown |
+
+## Two editions
+
+| | **Offline** | **Max** |
+| --- | --- | --- |
+| Tools | 53 | 66 |
+| Reads the folders you pick | Yes | Yes |
+| Network | No network code in the download | Reads from the services you connect |
+| Files | Creates none | Creates new Word, Excel and XER files, never overwrites |
+| Your own APIs and tools | No | Yes |
+
+Start with Offline. Move to Max when you want it to produce files or read your project system.
+
+## How it connects
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/connect-dark.svg">
+  <img src="assets/connect-light.svg" alt="Your AI app, such as Claude Desktop, Claude Code, Cursor or VS Code, talks to construction-mcp on your computer, which reads your project folder. In Max it also reads Procore, Autodesk, drives, trackers and your own APIs. ChatGPT cannot run a local server." width="100%">
+</picture>
+
+Your question and whatever a tool returns go to the AI model your app uses. The Offline server itself sends nothing.
+ChatGPT connects only to servers at a web address, as far as we found: [hosted](#more), it could use the
+calculators and reference tools, not your files. We have not tried it.
 
 ## Tools
+
+<details>
+<summary>All 66 tools, by job</summary>
 
 ### Start here
 
@@ -235,7 +218,10 @@ Point the folder at [`examples/`](examples/) (made-up data) and ask:
 | `autodesk_list` | Read records from Autodesk Construction Cloud / Forma: hubs, projects, issues, rfis, submittals, forms, budgets, contracts, folders, folder_contents. |
 | `autodesk_get` | GET any other Autodesk Platform Services path under /construction, /cost, /project or /data. |
 
-## Prompts
+</details>
+
+<details>
+<summary>Prompts your app offers as slash commands</summary>
 
 Ready-made workflows that clients offer as slash commands.
 
@@ -254,6 +240,8 @@ Ready-made workflows that clients offer as slash commands.
 
 The datasets and record schema are also exposed as read-only MCP resources.
 
+</details>
+
 ## Your own numbers
 
 Put your tables in `company-data/` inside the project folder, with the same file names and columns as
@@ -262,11 +250,6 @@ the built-in ones, and results say so.
 
 ## Connections
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/week-dark.svg">
-  <img src="assets/week-light.svg" alt="A connected morning in Max: fetch the schedule from SharePoint, compare it, chase overdue Procore RFIs, write a summary. Not yet tried against live accounts." width="100%">
-</picture>
-
 Max edition, all read-only:
 
 - **Project systems:** Procore, Autodesk Construction Cloud / Forma
@@ -274,30 +257,16 @@ Max edition, all read-only:
 - **Trackers and photos:** Smartsheet, Jira, Asana, CompanyCam
 - **Anything else:** [your own API](docs/make-it-yours.md#connecting-your-own-api), described in a JSON file
 
-Setup is in [docs/connectors.md](docs/connectors.md). Every connection has been tested against simulated replies,
-**none yet against a live account**.
+Set one up with [docs/connectors.md](docs/connectors.md), then run `python3 server.py --check` to see what works.
+Every address has been checked on the real service and the code against a server that misbehaves on purpose,
+**but none has yet been signed in to a live account**.
 
 ## Make it yours
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/company-dark.svg">
-  <img src="assets/company-light.svg" alt="Write rules, prompts and tables, add APIs and tools in Max, build one installer, and your team double-clicks it." width="100%">
-</picture>
 
 Point `--company` at a folder of your own to add house rules, your prompts, your tables, your APIs and your own
 tools, without forking. You can pack it into the one-click installer for your staff. Start from
 [`company-kit-example/`](company-kit-example/) and read [docs/make-it-yours.md](docs/make-it-yours.md). Or fork it:
 MIT, plain Python, no framework.
-
-## What it does not do
-
-- **No advice.** Not legal, engineering or cost advice. Factors and densities are planning values.
-- **No forensic delay analysis** and no resource levelling (`schedule_resources` shows the loading as scheduled). Scheduling results are a screen, not a verdict.
-- **No measuring from drawings.** It reads written quantities and saved markups, and lets the assistant look at pages.
-  For scale takeoff see [open-takeoff](https://github.com/constructelligence-lab/open-takeoff); for change order
-  tracking, [OpenChangeOrder](https://github.com/constructelligence-lab/openchangeorder).
-- **No `.mpp` or OCR.** Save as MS Project XML.
-- **No writing to Procore, Autodesk or any connected service.**
 
 ## Security
 
@@ -309,7 +278,20 @@ MIT, plain Python, no framework.
 The offline edition never loads network code. File access is limited to folders you choose. See
 [SECURITY.md](SECURITY.md) for every protection and its limits.
 
-## Host it online
+## What it does not do
+
+- **No advice.** Not legal, engineering or cost advice. Factors and densities are planning values.
+- **No forensic delay analysis** and no resource levelling (`schedule_resources` shows the loading as scheduled). Scheduling results are a screen, not a verdict.
+- **No measuring from drawings.** It reads written quantities and saved markups, and lets the assistant look at pages.
+  For scale takeoff see [open-takeoff](https://github.com/constructelligence-lab/open-takeoff); for change order
+  tracking, [OpenChangeOrder](https://github.com/constructelligence-lab/openchangeorder).
+- **No `.mpp` or OCR.** Save as MS Project XML.
+- **No writing to Procore, Autodesk or any connected service.**
+
+## More
+
+<details>
+<summary>Host it online</summary>
 
 The same server speaks MCP's Streamable HTTP transport, so you can run it once and let everyone connect by URL:
 your team, Claude Code with `--transport http`, or claude.ai as a custom connector.
@@ -361,14 +343,10 @@ then the main protection.
 
 Over HTTP, a project folder (`--folder`) or `--edition max` is refused without `--token`.
 
-## Check it works
+</details>
 
-```bash
-python3 -m unittest discover -s tests
-python3 scripts/build_bundles.py   # writes the two .mcpb files to dist/
-```
-
-## Protocol
+<details>
+<summary>Protocol</summary>
 
 JSON-RPC 2.0, either over stdio (one message per line) or over Streamable HTTP (stateless, one JSON response per
 POST, 202 for notifications). Implements `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`,
@@ -377,7 +355,10 @@ POST, 202 for notifications). Implements `initialize`, `ping`, `tools/list`, `to
 both a JSON text block and `structuredContent`. Input problems come back as tool results with `isError: true`,
 so the model can correct its call. Logging goes to stderr.
 
-## Data
+</details>
+
+<details>
+<summary>Where the data comes from</summary>
 
 The reference data is copied from
 [construction-data](https://github.com/constructelligence-lab/construction-data), which is where corrections
@@ -387,6 +368,11 @@ independent numbering mapped to CSI division titles only; they are a starting po
 The schema and the code that reads it are copied from
 [construction-schema](https://github.com/constructelligence-lab/construction-schema); see
 [`construction_mcp/cschema/SOURCE.md`](construction_mcp/cschema/SOURCE.md).
+
+</details>
+
+Run the tests with `python3 -m unittest discover -s tests` and build the one-click installers with
+`python3 scripts/build_bundles.py`.
 
 <!-- begin:family -->
 
