@@ -26,11 +26,11 @@ uvx --from "construction-mcp[plans] @ git+https://github.com/constructelligence-
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/report-dark.png">
-  <img src="assets/report-light.png" alt="The report for the sample project: 11 things need attention, including 37,000 paid without an unconditional lien waiver, 30,000 billed over the scheduled value and a finish that slipped 10 working days." width="100%">
+  <img src="assets/report-light.png" alt="The report for the sample project: 12 things need attention, including 37,000 paid without an unconditional lien waiver, 30,000 billed over the scheduled value and a finish that slipped 10 working days." width="100%">
 </picture>
 
 That is the real output for the made-up project in [`examples/`](examples/). Yours may list more, less or nothing:
-it only checks files it recognises, it names the ones it did not check, and it is a screen, not advice.
+it recognises spreadsheets by name or column headings, lists what it did not check, and is a screen, not advice.
 
 In chat apps that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview), "What needs my
 attention?" shows the same page inside the conversation, with a button on each finding to ask about it.
