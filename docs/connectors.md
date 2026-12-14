@@ -1,5 +1,10 @@
 # Connections (Max edition)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/week-dark.svg">
+  <img src="../assets/week-light.svg" alt="A connected morning in Max: fetch the schedule from SharePoint, compare it, chase overdue Procore RFIs, write a summary. Not yet tried against live accounts." width="100%">
+</picture>
+
 Every connection is **read-only**: nothing is created or changed in the other system. Files and lists can be saved
 into your project folder as new files.
 
