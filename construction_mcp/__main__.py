@@ -10,6 +10,25 @@ from . import files
 from .catalog import EDITIONS, build
 
 
+def _check(company_folder: str) -> int:
+    try:
+        from . import connections
+    except ImportError:
+        print("This is the Offline edition, which has no connections. Install Max to use --check.")
+        return 2
+    try:
+        connections.use(company.load(company_folder, "max").get("connections"))
+    except (ValueError, OSError) as exc:
+        print(f"Could not load the company kit: {exc}")
+        return 2
+    results = connections.check()
+    for name, worked, detail in results:
+        print(f"{ {True: 'OK    ', False: 'FAILED', None: '-     '}[worked]}  {name:<14} {detail}")
+    if not any(worked is not None for _, worked, _ in results):
+        print("\nNothing is set up yet. See docs/connectors.md for the settings each service needs.")
+    return 1 if any(worked is False for _, worked, _ in results) else 0
+
+
 def main(argv: "list[str] | None" = None) -> None:
     parser = argparse.ArgumentParser(
         prog="construction-mcp",
@@ -34,7 +53,11 @@ def main(argv: "list[str] | None" = None) -> None:
                         help="offline (default): read-only, no network. max: can create files and connect to Procore, Autodesk and other APIs")
     parser.add_argument("--folder", action="extend", nargs="*", default=[], help="project folder the server may use; repeat or list several (or $CONSTRUCTION_MCP_FOLDER)")
     parser.add_argument("--company", default=env("CONSTRUCTION_MCP_COMPANY", ""), help="your company kit folder: house rules, prompts, tables, connections and tools (or $CONSTRUCTION_MCP_COMPANY)")
+    parser.add_argument("--check", action="store_true", help="try every connection that is set up (reads only), print what worked, and stop")
     args = parser.parse_args(argv)
+
+    if args.check:
+        raise SystemExit(_check(args.company))
 
     folders = files.configure(args.folder or env("CONSTRUCTION_MCP_FOLDER", "").split(os.pathsep))
     private = bool(folders) or args.edition == "max"

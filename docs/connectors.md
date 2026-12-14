@@ -3,7 +3,30 @@
 Every connection is **read-only**: nothing is created or changed in the other system. Files and lists can be saved
 into your project folder as new files.
 
-> **Status:** tested against simulated replies only. None has yet been run against a live account. Start with a sandbox or a test project, and please [report](../../issues) what fails.
+> **Status:** every address has been confirmed to exist on the real service, and the code is tested against a local server
+> that behaves like a busy or strict one. **No connection has yet been signed in to a real account.** Start with a sandbox
+> or a test project, and please [report](../../issues) what fails.
+
+## Check that it works
+
+With the settings in your environment, this signs in to each service you have set up, reads one thing from it and
+says what happened. It changes nothing.
+
+```
+python3 server.py --check
+```
+
+```
+OK      smartsheet     signed in and read sheets
+FAILED  microsoft365   HTTP 403 from microsoft365 /v1.0/sites: signed in, but not allowed ...
+-       jira           not set up: needs JIRA_EMAIL, JIRA_API_TOKEN, JIRA_SITE
+```
+
+In a chat, ask "check my connections". A failure includes the service's own explanation, which usually names the
+missing permission.
+
+When a service is busy or rate limits you, requests wait and try again. If a long list fails part way, you get what
+was read and are told it is incomplete.
 
 What you connect is sent to the AI assistant you are using. Check that your contracts and company policy allow that.
 
@@ -65,7 +88,7 @@ Set these (in the extension's settings or as environment variables). A service s
 Try: "What is connected?", then "Download the latest schedule from the Tower folder on SharePoint and tell me what
 slipped".
 
-Google Docs and Sheets made inside Drive can't be downloaded this way; uploaded files (PDF, Excel, XER) can.
+Google Docs and Sheets made inside Drive are converted as they download: save them as `.docx`, `.xlsx` or `.pdf`.
 For EU or government Smartsheet accounts, copy the `smartsheet` entry into your kit and change `base_url`.
 
 ## Your own API
