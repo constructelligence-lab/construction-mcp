@@ -10,10 +10,33 @@
 **Ask your AI to check the schedule, the pay app, the bids, the spec and the contract.** Free, open source (MIT),
 runs on your computer. The picture above uses the made-up sample project in [`examples/`](examples/).
 
-[**Install**](#install) · [What you can ask](#what-you-can-ask) · [Connections](#connections) · [Security](#security) ·
+[**Install**](#install) · [Report](#see-what-your-own-job-folder-says) · [What you can ask](#what-you-can-ask) · [Connections](#connections) · [Security](#security) ·
 [Guide](https://constructelligence.co/guides/construction-mcp-server/)
 
 ![tools](https://img.shields.io/badge/tools-53-141413) ![prompts](https://img.shields.io/badge/prompts-10-141413) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-1b7a52) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-8c8b85)
+
+## See what your own job folder says
+
+One command, no AI account needed. It reads the folder and writes a one-page report you can open in any browser or forward.
+
+```
+uvx --from "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp" \
+  construction-mcp --report /path/to/your/job
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/report-dark.png">
+  <img src="assets/report-light.png" alt="The report for the sample project: 11 things need attention, including 37,000 paid without an unconditional lien waiver, 30,000 billed over the scheduled value and a finish that slipped 10 working days." width="100%">
+</picture>
+
+That is the real output for the made-up project in [`examples/`](examples/). Yours may list more, less or nothing:
+it only checks files it recognises, it names the ones it did not check, and it is a screen, not advice.
+
+In chat apps that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview), "What needs my
+attention?" shows the same page inside the conversation, with a button on each finding to ask about it.
+
+`--report` writes that one HTML file and never overwrites one. The report contains names, amounts and dates from
+your files, so share it as carefully as the files themselves.
 
 ## Install
 

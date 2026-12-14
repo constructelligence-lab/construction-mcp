@@ -313,7 +313,7 @@ NO_WAIVER = re.compile(r"(no|n|false|none|n/?a|nil|missing|outstanding|pending|t
 
 def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
     rows, names = records(args, WAIVER, ("vendor", "paid"))
-    problems, by_vendor = [], {}
+    problems, by_vendor, unwaived = [], {}, 0.0
     for r in rows:
         vendor = str(r.get("vendor") or "").strip()
         paid = office.number(r.get("paid"))
@@ -339,6 +339,8 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
             issue = "unconditional waiver recorded before payment: confirm the money has gone"
         elif was_paid and covers is not None and paid is not None and covers + 0.5 < paid:
             issue = f"waiver covers {covers:,.2f}, less than the {paid:,.2f} paid"
+        if was_paid and (not has_waiver or "unconditional" not in kind):
+            unwaived += paid or 0
         if issue:
             problems.append({**label, "issue": issue})
             total = by_vendor.setdefault(vendor, {"vendor": vendor, "problems": 0, "amount_at_risk": 0.0})
@@ -347,6 +349,7 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
     return {
         "rows": len(rows), "problems": problems[:200],
         "by_vendor": sorted(by_vendor.values(), key=lambda v: -v["amount_at_risk"]),
+        "paid_without_unconditional_waiver": round(unwaived, 2),
         "columns_used": names,
         "note": "Waiver forms and their effect differ by state and country, and some states require set wording. This checks the register, not the documents; not legal advice.",
     }
