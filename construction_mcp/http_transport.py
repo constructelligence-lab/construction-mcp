@@ -14,6 +14,7 @@ Protections, because a hosted server is reachable by anyone who can reach the po
 
 from __future__ import annotations
 
+import base64
 import hmac
 import json
 import sys
@@ -24,11 +25,14 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 from . import __version__
-from .protocol import INVALID_REQUEST, PARSE_ERROR, SERVER_NAME, SUPPORTED_VERSIONS, Server
+from .protocol import (ALL_VERSIONS, INVALID_PARAMS, INVALID_REQUEST, META, METHOD_NOT_FOUND, PARSE_ERROR, SERVER_NAME,
+                       STATELESS_VERSIONS, UNSUPPORTED_VERSION, Server, stated_version)
 
 MAX_BODY = 1_000_000
 MAX_DRAIN = 16_000_000  # read and discard an oversized body up to this size so the client sees the 413
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+HEADER_MISMATCH = -32020
+NAMED_BY = {"tools/call": "name", "prompts/get": "name", "resources/read": "uri"}  # what Mcp-Name repeats
 
 
 class RateLimiter:
@@ -60,6 +64,29 @@ def _origin_allowed(origin: str, allowed: set[str], loopback_bind: bool) -> bool
         return True
     host = urlsplit(origin).hostname or ""
     return loopback_bind and host in LOOPBACK
+
+
+def _header_value(value: str) -> str:
+    """Headers that are not plain ASCII arrive as =?base64?...?=."""
+    if value.startswith("=?base64?") and value.endswith("?="):
+        try:
+            return base64.b64decode(value[9:-2], validate=True).decode("utf-8")
+        except ValueError:
+            return value
+    return value
+
+
+def _header_problem(headers: Any, message: dict[str, Any]) -> str | None:
+    """A 2026-07-28 request repeats parts of its body in headers, so proxies can route on them. They must agree."""
+    params = message.get("params") or {}
+    wanted = {"MCP-Protocol-Version": stated_version(message), "Mcp-Method": message.get("method")}
+    if message.get("method") in NAMED_BY:
+        wanted["Mcp-Name"] = params.get(NAMED_BY[message["method"]])
+    for name, body in wanted.items():
+        sent = headers.get(name)
+        if sent is None or _header_value(sent) != body:
+            return f"Header mismatch: {name} header does not match the body" if sent is not None else f"Header mismatch: {name} header is required"
+    return None
 
 
 def make_handler(
@@ -97,7 +124,7 @@ def make_handler(
                 ("Access-Control-Allow-Origin", origin),
                 ("Vary", "Origin"),
                 ("Access-Control-Allow-Methods", "POST, GET, OPTIONS"),
-                ("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID"),
+                ("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID"),
                 ("Access-Control-Max-Age", "600"),
             ]
 
@@ -176,10 +203,6 @@ def make_handler(
                 return
             if not self._guard():
                 return
-            version = self.headers.get("MCP-Protocol-Version")
-            if version and version not in SUPPORTED_VERSIONS:
-                self._rpc_error(400, INVALID_REQUEST, f"unsupported MCP-Protocol-Version {version!r}; supported: {', '.join(SUPPORTED_VERSIONS)}")
-                return
             content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             if content_type != "application/json":
                 self._send(415, {"error": "Content-Type must be application/json"})
@@ -205,11 +228,30 @@ def make_handler(
             except (UnicodeDecodeError, json.JSONDecodeError):
                 self._rpc_error(400, PARSE_ERROR, "parse error")
                 return
+            stateless = stated_version(message) is not None
+            version = self.headers.get("MCP-Protocol-Version")
+            request = isinstance(message, dict) and "id" in message
+            if request and stateless:
+                problem = _header_problem(self.headers, message)
+                if problem:
+                    self._send(400, {"jsonrpc": "2.0", "id": message["id"], "error": {"code": HEADER_MISMATCH, "message": problem}})
+                    return
+            elif version in STATELESS_VERSIONS and request:
+                self._send(400, {"jsonrpc": "2.0", "id": message["id"], "error": {"code": INVALID_PARAMS, "message": "the request has no protocol version in _meta"}})
+                return
+            elif version and version not in ALL_VERSIONS:
+                self._rpc_error(400, UNSUPPORTED_VERSION, f"unsupported MCP-Protocol-Version {version!r}; supported: {', '.join(ALL_VERSIONS)}")
+                return
             reply = server.handle(message)
             if reply is None:
                 self._send(202)  # notifications and responses need no body
             else:
-                self._send(200, reply)
+                status = 200
+                if stateless and "error" in reply:  # this version wants the HTTP status to say it too
+                    status = {METHOD_NOT_FOUND: 404, UNSUPPORTED_VERSION: 400}.get(reply["error"]["code"], 200)
+                    if not isinstance(message["params"]["_meta"].get(META + "clientCapabilities"), dict):
+                        status = 400  # a request that leaves out a required field
+                self._send(status, reply)
 
     return Handler
 

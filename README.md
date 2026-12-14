@@ -73,6 +73,15 @@ Use `construction-max@constructelligence` for Max. Both need [uv](https://docs.a
 Add `"--edition", "max"` for Max. Without uv: clone the repository and run `python3 server.py --folder /path`
 (Python 3.9 or later; everything except PDF reading works with nothing installed).
 
+### Codex, Gemini CLI and the APIs
+
+```bash
+python3 server.py --connect --folder /path/to/your/job
+```
+
+prints the exact lines for each app, with full paths, and changes nothing. [Using it with AI apps and
+APIs](docs/ai-apps.md) also covers the Claude and OpenAI APIs, and ChatGPT.
+
 ## Try it
 
 Point the project folder at [`examples/`](examples/) and ask:
@@ -122,8 +131,8 @@ Start with Offline. Move to Max when you want it to produce files or read your p
 </picture>
 
 Your question and whatever a tool returns go to the AI model your app uses. The Offline server itself sends nothing.
-ChatGPT connects only to servers at a web address, as far as we found: [hosted](#more), it could use the
-calculators and reference tools, not your files. We have not tried it.
+ChatGPT connects to a web address and cannot send a token: [hosted](#more), it could use the calculators and
+reference tools, but should not be given your files. [Details](docs/ai-apps.md#chatgpt).
 
 ## Tools
 
@@ -372,11 +381,11 @@ Over HTTP, a project folder (`--folder`) or `--edition max` is refused without `
 <summary>Protocol</summary>
 
 JSON-RPC 2.0, either over stdio (one message per line) or over Streamable HTTP (stateless, one JSON response per
-POST, 202 for notifications). Implements `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`,
-`resources/read`, `prompts/list` and `prompts/get`, and accepts MCP protocol versions `2025-11-25`, `2025-06-18`,
-`2025-03-26` and `2024-11-05`; over HTTP an unsupported `MCP-Protocol-Version` header gets a 400. Tool results carry
-both a JSON text block and `structuredContent`. Input problems come back as tool results with `isError: true`,
-so the model can correct its call. Logging goes to stderr.
+POST, 202 for notifications). Both generations of MCP are answered: `initialize` for clients on `2025-11-25`,
+`2025-06-18`, `2025-03-26` or `2024-11-05`, and `server/discover` with per-request details for `2026-07-28`
+(including its `Mcp-Method` and `Mcp-Name` header checks). Tools, resources and prompts are the same in both.
+Tool results carry both a JSON text block and `structuredContent`. Input problems come back as tool results with
+`isError: true`, so the model can correct its call. Logging goes to stderr.
 
 </details>
 

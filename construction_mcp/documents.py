@@ -419,7 +419,7 @@ TOOLS = [
 WRITE_TOOLS = [
     tool("save_document", "Save a Word document", "Write a new .docx in the project folder: daily report, RFI, notice letter, meeting minutes, schedule narrative. Never overwrites.",
          {"out_path": {"type": "string"}, "title": {"type": "string"},
-          "sections": {"type": "array", "items": {"type": "object", "properties": {"heading": {"type": "string"}, "text": {"type": "string"}, "bullets": {"type": "array", "items": {"type": "string"}}, "table": {"type": "array", "items": {"type": "array"}}}}}},
+          "sections": {"type": "array", "items": {"type": "object", "properties": {"heading": {"type": "string"}, "text": {"type": "string"}, "bullets": {"type": "array", "items": {"type": "string"}}, "table": {"type": "array", "items": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "number"}]}}}}}}},
          ["out_path", "title", "sections"], WRITES),
     tool("save_spreadsheet", "Save an Excel workbook", "Write a new .xlsx in the project folder: submittal register, bid leveling sheet, takeoff, action log. Never overwrites.",
          {"out_path": {"type": "string"}, "sheets": {"type": "object", "description": "sheet name -> rows of cells; first row is the heading"}}, ["out_path", "sheets"], WRITES),
