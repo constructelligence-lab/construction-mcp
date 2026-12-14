@@ -104,6 +104,8 @@ class Server:
                 if resource is None:
                     return _error(request_id, RESOURCE_NOT_FOUND, f"resource not found: {params.get('uri')}")
                 content = {"uri": resource["uri"], "mimeType": resource["mimeType"], "text": resource["read"]()}
+                if "_meta" in resource:
+                    content["_meta"] = resource["_meta"]
                 return _result(request_id, {"contents": [content]})
             if method == "prompts/list" and self.prompts:
                 listed = [{k: v for k, v in p.items() if k != "render"} for p in self.prompts]

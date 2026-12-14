@@ -29,6 +29,41 @@ def _check(company_folder: str) -> int:
     return 1 if any(worked is False for _, worked, _ in results) else 0
 
 
+def _report(folder: str, out: str, as_of: "str | None") -> int:
+    from pathlib import Path
+
+    from . import dashboard, overview
+    from .protocol import ToolError
+
+    if not files.configure([folder]):
+        print(f"{folder} is not a folder that can be checked. Choose one job's folder.")
+        return 2
+    try:
+        data = overview.project_overview({"as_of": as_of} if as_of else {})
+    except ToolError as exc:
+        print(exc)
+        return 2
+    path = Path(out).expanduser()
+    number = 1
+    while True:
+        target = path if number == 1 else path.with_name(f"{path.stem}-{number}{path.suffix}")
+        try:
+            with target.open("x", encoding="utf-8") as handle:
+                handle.write(dashboard.page(data))
+            break
+        except FileExistsError:
+            number += 1
+        except OSError as exc:
+            print(f"Could not save the report: {exc}")
+            return 2
+    total = len(data["findings"]) + data["more_findings"]
+    print(f"{total} things need attention, from {len(data['checked'])} files checked. {data['not_checked_count']} not checked.")
+    for f in data["findings"][:8]:
+        print(f"  {f['urgency']:<6}{f['finding']}")
+    print(f"\nFull report: {target.resolve()}")
+    return 0
+
+
 def main(argv: "list[str] | None" = None) -> None:
     parser = argparse.ArgumentParser(
         prog="construction-mcp",
@@ -54,10 +89,15 @@ def main(argv: "list[str] | None" = None) -> None:
     parser.add_argument("--folder", action="extend", nargs="*", default=[], help="project folder the server may use; repeat or list several (or $CONSTRUCTION_MCP_FOLDER)")
     parser.add_argument("--company", default=env("CONSTRUCTION_MCP_COMPANY", ""), help="your company kit folder: house rules, prompts, tables, connections and tools (or $CONSTRUCTION_MCP_COMPANY)")
     parser.add_argument("--check", action="store_true", help="try every connection that is set up (reads only), print what worked, and stop")
+    parser.add_argument("--report", metavar="FOLDER", help="check a project folder, save a one-page report as HTML, and stop (no AI and no network)")
+    parser.add_argument("--out", default="construction-report.html", help="where --report saves (default construction-report.html; never replaces a file)")
+    parser.add_argument("--as-of", help="date to judge lateness and expiry by, YYYY-MM-DD (default today)")
     args = parser.parse_args(argv)
 
     if args.check:
         raise SystemExit(_check(args.company))
+    if args.report:
+        raise SystemExit(_report(args.report, args.out, args.as_of))
 
     folders = files.configure(args.folder or env("CONSTRUCTION_MCP_FOLDER", "").split(os.pathsep))
     private = bool(folders) or args.edition == "max"

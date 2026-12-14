@@ -23,6 +23,10 @@ no guaranteed fix time, but reports are taken seriously and credited if you wish
   inside it. Hidden files and folders are never opened. Your whole home folder or drive cannot be chosen.
 - **Writing.** New files only. `company-data/`, which can change calculator results, cannot be written, and
   results say when a number came from it.
+- **The report.** `--report` is a command you type, not a tool the assistant can call, in either edition. It writes one
+  new HTML file and never overwrites. The page holds names, amounts and dates from your files and loads nothing from
+  the network. The same page is what MCP Apps clients show for `project_overview`; its only request back to the chat
+  is the message sent when you press Explain.
 - **Hostile documents.** XML with a DOCTYPE or entities is refused, unpacked size and file size are capped, and
   text written to Excel is stored as text, never as a formula.
 - **Connectors.** Fixed hosts over HTTPS, redirects refused, `GET` only apart from sign-in and Autodesk's RFI

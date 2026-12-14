@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
-from . import documents, files, money, registers, schedule_tools
+from . import dashboard, documents, files, money, registers, schedule_tools
 from .common import tool
 from .protocol import ToolError
 
@@ -45,6 +45,12 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
     looked: list[str] = []
     failed: list[dict[str, str]] = []
     skipped: list[str] = []
+    totals: dict[str, float] = {}  # each is a plain sum of what the checks found, never an estimate
+
+    def count(key: str, amount: float) -> None:
+        if amount and amount > 0:
+            totals[key] = round(totals.get(key, 0) + amount, 2)
+
     short: dict[Path, str] = {}
     for path in found:
         root = next((r for r in files.roots() if r in path.parents), path.parent)
@@ -77,6 +83,7 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
         elif ext in TABLES and re.search(r"rfi|submittal", name):
             def log(path: Path = path) -> None:
                 out = registers.log_aging({"path": str(path), "as_of": today})
+                count("overdue_items", out["overdue"])
                 if out["overdue"]:
                     worst = out["by_person"][0]
                     add("now", "logs", f"{out['overdue']} of {out['open']} open items overdue; most with {worst['with']} ({worst['days_late_total']} days late in total)", path, "log_aging")
@@ -85,6 +92,7 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
         elif ext in TABLES and re.search(r"insur|\bcoi\b|coi[-_ ]|certificate", name):
             def cover(path: Path = path) -> None:
                 out = registers.compliance_expiry({"path": str(path), "as_of": today})
+                count("expired_policies", out["expired_count"])
                 for key, urgency, verb in (("expired", "now", "expired"), ("expiring_soon", "soon", "expires")):
                     for r in out[key][:10]:
                         add(urgency, "insurance", f"{r['vendor']}: {r['document']} {verb} {r['expires']}", path, "compliance_expiry")
@@ -93,7 +101,9 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
             attempt(path, cover)
         elif ext in TABLES and re.search(r"lien|waiver", name):
             def waivers(path: Path = path) -> None:
-                problems = registers.lien_waiver_check({"path": str(path)})["problems"]
+                out = registers.lien_waiver_check({"path": str(path)})
+                problems = out["problems"]
+                count("paid_without_waiver", out["paid_without_unconditional_waiver"])
                 for r in problems[:10]:
                     amount = f" ({r['amount']:,.0f})" if r["amount"] else ""
                     add("now", "lien waivers", f"{r['vendor']}{amount}: {r['issue']}", path, "lien_waiver_check")
@@ -130,11 +140,12 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
                 diff = schedule_tools.schedule_compare({"old_path": str(versions[-2][1]), "new_path": str(latest)})
                 moved = diff["finish_moved_working_days"]
                 if moved and moved > 0:
+                    count("finish_slip_working_days", moved)
                     add("now", "schedule", f"finish slipped {moved} working days, {diff['old']['finish']} to {diff['new']['finish']}", latest, "schedule_compare")
             report = schedule_tools.schedule_check({"path": str(latest)})
             worst = min((a["total_float_days"] for a in report["lowest_float"] if a["total_float_days"] is not None), default=0)
             if worst < 0:
-                add("soon", "schedule", f"negative float of {worst:g} days on the driving work", latest, "schedule_check")
+                add("soon", "schedule", f"{-worst:g} days of negative float on the driving work", latest, "schedule_check")
             if report["dcma_14_point"]["failed"]:
                 add("check", "schedule", f"fails {report['dcma_14_point']['failed']} of the DCMA 14-point checks", latest, "schedule_check")
 
@@ -147,6 +158,7 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
         def application(latest: Path = latest, group: list = group) -> None:
             if len(group) > 1:
                 diff = money.pay_app_compare({"previous_path": str(group[-2]), "current_path": str(latest)})
+                count("previous_not_supported", diff["previous_not_supported"])
                 for p in diff["problems"][:10]:
                     add("now", "pay application", f"{p['line']}: {p['issue']} ({p['detail']})", latest, "pay_app_compare")
                 rest("now", "pay application", diff["problem_count"], "problems against last month", latest, "pay_app_compare")
@@ -157,6 +169,7 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
                     raise
                 add("check", "pay application", "arithmetic not checked: the sheet has no retainage column, so a rate is needed", latest, "pay_app_check_file")
                 return
+            count("billed_over_value", -sum(min(0, line["balance_to_finish"]) for line in sums["lines"]))
             for error in sums["arithmetic_errors"][:10]:
                 add("now", "pay application", error, latest, "pay_app_check_file")
             rest("now", "pay application", sums["arithmetic_error_count"], "arithmetic errors", latest, "pay_app_check_file")
@@ -166,6 +179,7 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
     findings.sort(key=lambda f: URGENCY[f["urgency"]])
     return {
         "as_of": today,
+        "headline": totals,
         "findings": findings[:60],
         "more_findings": max(len(findings) - 60, 0),
         "checked": looked,
@@ -173,7 +187,7 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
         "not_checked": skipped[:30],
         "not_checked_count": len(skipped) + max(len(found) - MAX_FILES, 0),
         "note": "Files are recognised by type and name (rfi, submittal, insurance, coi, waiver, contract), and pay apps by their columns. "
-                "Tell the user what was not checked. Nothing listed does not mean nothing is wrong.",
+                "Tell the user what was not checked. Nothing listed does not mean nothing is wrong. headline figures are sums of what was found, not savings or losses.",
     }
 
 
@@ -181,4 +195,6 @@ TOOLS = [
     tool("project_overview", "What needs attention", "Start here when the user asks what is wrong, what is due or how the job is doing: checks every schedule, pay application, RFI or submittal log, insurance and lien waiver register and contract it recognises in the project folder, worst findings first.",
          {"folder": {"type": "string", "description": "A subfolder to limit it to, such as one job"}, "as_of": {"type": "string", "description": "YYYY-MM-DD; today if omitted"}}, []),
 ]
+# apps that support MCP Apps draw the result; the others ignore this and get the text
+TOOLS[0]["_meta"] = {"ui": {"resourceUri": dashboard.URI}}
 HANDLERS = {"project_overview": project_overview}

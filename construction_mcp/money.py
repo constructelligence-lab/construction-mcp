@@ -228,7 +228,7 @@ def pay_app_compare(args: dict[str, Any]) -> dict[str, Any]:
         return f"{_key(line)} {_clean(line['description'])}" if _key(line) in repeated else _key(line)
 
     before = {key(l): l for l in old["lines"]}
-    seen, problems, moves = set(), [], []
+    seen, problems, moves, unsupported = set(), [], [], 0.0
     for line in new["lines"]:
         k = key(line)
         prior = before.get(k)
@@ -240,6 +240,7 @@ def pay_app_compare(args: dict[str, Any]) -> dict[str, Any]:
         if _off(expected, line["previous_completed"]):
             # materials stored last month may have been installed and moved into work in place
             if not (expected <= line["previous_completed"] <= expected + prior["stored_materials"] + 0.5):
+                unsupported += max(0.0, line["previous_completed"] - expected - prior["stored_materials"])
                 problems.append({"line": line["description"], "issue": "previous does not carry forward", "detail": f"last application had {expected:,.2f} completed, this one says {line['previous_completed']:,.2f} previous"})
         if _off(prior["scheduled_value"], line["scheduled_value"]):
             problems.append({"line": line["description"], "issue": "scheduled value changed", "detail": f"{prior['scheduled_value']:,.2f} to {line['scheduled_value']:,.2f}"})
@@ -261,6 +262,7 @@ def pay_app_compare(args: dict[str, Any]) -> dict[str, Any]:
     return {
         "problem_count": len(problems),
         "problem_counts": counts,
+        "previous_not_supported": round(unsupported, 2),
         "problems": problems[:SHOWN],
         "largest_billing_this_period": moves[:15],
         "scheduled_total_was": round(sum(l["scheduled_value"] for l in old["lines"]), 2),
