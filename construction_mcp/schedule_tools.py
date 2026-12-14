@@ -6,7 +6,7 @@ edition) writing progress into a new .xer file.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -196,6 +196,67 @@ def schedule_trend(args: dict[str, Any]) -> dict[str, Any]:
     return {"updates": points, "total_finish_movement_working_days": workdays_between(first, last) if first and last else None}
 
 
+def schedule_resources(args: dict[str, Any]) -> dict[str, Any]:
+    """Remaining hours by resource, spread over the days each assignment runs."""
+    project = load(args.get("path"), args.get("project"))
+    by = str(args.get("by") or "month")
+    if by not in ("month", "week"):
+        raise ToolError("'by' must be 'month' or 'week'")
+    wanted = str(args.get("resource") or "").lower()
+    assignments = [a for a in project["assignments"] if wanted in a["resource"].lower()]
+    if not assignments:
+        raise ToolError(f"no resource matching {args.get('resource')!r}" if wanted and project["assignments"] else "this schedule has no resource assignments")
+
+    resources: dict[tuple[str, str], dict[str, Any]] = {}
+    daily: dict[tuple[str, str], dict[date, float]] = {}
+    heads: dict[tuple[str, str], dict[date, float]] = {}
+    unplaced = []
+    for a in assignments:
+        key = (a["resource"], a["kind"])
+        total = resources.setdefault(key, {"budget": Decimal(0), "actual": Decimal(0), "remaining": Decimal(0)})
+        for field in total:
+            total[field] += a[field]
+        if a["remaining"] <= 0:
+            continue
+        start, finish = a["start"], a["finish"]
+        if not start or not finish or finish < start or (finish - start).days > 3700:
+            unplaced.append(a["activity"])
+            continue
+        days = [start + timedelta(days=n) for n in range((finish - start).days + 1)]
+        days = [d for d in days if d.weekday() < 5] or days
+        each = float(a["remaining"]) / len(days)
+        for d in days:
+            daily.setdefault(key, {})[d] = daily.setdefault(key, {}).get(d, 0.0) + each
+            if a["kind"] != "material":
+                heads.setdefault(key, {})[d] = heads.setdefault(key, {}).get(d, 0.0) + each / float(a["hours_per_day"])
+
+    def period(d: date) -> str:
+        return d.strftime("%Y-%m") if by == "month" else (d - timedelta(days=d.weekday())).isoformat()
+
+    out = []
+    for key, total in sorted(resources.items(), key=lambda item: -item[1]["remaining"]):
+        buckets: dict[str, dict[str, Any]] = {}
+        for d, quantity in sorted(daily.get(key, {}).items()):
+            b = buckets.setdefault(period(d), {"period": period(d), "quantity": 0.0, "peak": 0.0, "days": 0, "head_days": 0.0})
+            b["quantity"] += quantity
+            b["days"] += 1
+            b["peak"] = max(b["peak"], heads.get(key, {}).get(d, 0.0))
+            b["head_days"] += heads.get(key, {}).get(d, 0.0)
+        people = key[1] != "material"
+        rows = [{"period": b["period"], "quantity": round(b["quantity"], 1),
+                 **({"average_on_site": round(b["head_days"] / b["days"], 1), "peak": round(b["peak"], 1)} if people else {})} for b in buckets.values()]
+        out.append({"resource": key[0], "type": key[1], "unit": "hours" if people else "units",
+                    "budget": _n(total["budget"]), "actual": _n(total["actual"]), "remaining": _n(total["remaining"]), "by_period": rows[:120]})
+    return {
+        "data_date": _d(project["data_date"]), "by": by, "resources": out[:40], "resources_not_shown": max(0, len(out) - 40),
+        "activities_with_hours_but_no_usable_dates": sorted(set(unplaced))[:30],
+        "note": (
+            "Remaining quantities spread evenly over Monday-to-Friday between each assignment's dates: resource curves, shift patterns and holidays "
+            "are not applied. 'average_on_site' and 'peak' are full-time equivalents on the days that resource is working."
+        ),
+    }
+
+
 def schedule_activities(args: dict[str, Any]) -> dict[str, Any]:
     project = load(args.get("path"), args.get("project"))
     acts = project["activities"]
@@ -366,6 +427,8 @@ TOOLS = [
           "from_date": {"type": "string", "format": "date"}, "to_date": {"type": "string", "format": "date"}, "limit": {"type": "integer", "minimum": 1, "maximum": 200}}, ["path"], READ_ONLY),
     tool("schedule_costs", "Costs in a schedule", "Budget, earned value, actual cost, CPI and estimate at completion from a cost-loaded schedule, by WBS.",
          {"path": _PATH, "project": _PROJECT}, ["path"], READ_ONLY),
+    tool("schedule_resources", "Resource loading", "Who and what is needed when, from a resource-loaded schedule: budget, actual and remaining hours (or material units) per resource, by month or week, with average and peak numbers on site.",
+         {"path": _PATH, "project": _PROJECT, "by": {"type": "string", "enum": ["month", "week"]}, "resource": {"type": "string", "description": "Only resources whose name contains this"}}, ["path"], READ_ONLY),
 ]
 
 WRITE_TOOLS = [
@@ -375,5 +438,5 @@ WRITE_TOOLS = [
          ["path", "updates", "out_path"], WRITES),
 ]
 
-HANDLERS = {"schedule_check": schedule_check, "schedule_compare": schedule_compare, "schedule_trend": schedule_trend, "schedule_activities": schedule_activities, "schedule_costs": schedule_costs}
+HANDLERS = {"schedule_check": schedule_check, "schedule_compare": schedule_compare, "schedule_trend": schedule_trend, "schedule_activities": schedule_activities, "schedule_costs": schedule_costs, "schedule_resources": schedule_resources}
 WRITE_HANDLERS = {"schedule_update_xer": schedule_update_xer}

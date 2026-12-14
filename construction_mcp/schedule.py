@@ -248,7 +248,25 @@ def parse_xer(text: str, project: str | None = None) -> dict[str, Any]:
         kind = (r.get("pred_type") or "PR_FS").replace("PR_", "")
         per_day = hours.get(task_calendar.get(r.get("task_id", "")), Decimal(8))  # P6 converts lag on the successor's calendar
         acts[succ]["preds"].append((pred, kind if kind in RELATIONSHIPS else "FS", _dec(r.get("lag_hr_cnt")) / per_day))
+    names = {r.get("rsrc_id"): r for r in tables.get("RSRC", [])}
+    of_task = {t.get("task_id"): t for t in tables["TASK"]}
+    kinds = {"RT_Labor": "labor", "RT_Equip": "equipment", "RT_Mat": "material"}
+    assignments = []
+    for r in tables.get("TASKRSRC", []):
+        task, key = of_task.get(r.get("task_id")), by_task_id.get(r.get("task_id", ""))
+        if not task or not key:
+            continue
+        resource = names.get(r.get("rsrc_id"), {})
+        assignments.append({
+            "activity": key, "resource": resource.get("rsrc_name") or resource.get("rsrc_short_name") or f"resource {r.get('rsrc_id')}",
+            "kind": kinds.get(r.get("rsrc_type") or resource.get("rsrc_type"), "labor"),
+            "budget": _dec(r.get("target_qty")), "actual": _dec(r.get("act_reg_qty")) + _dec(r.get("act_ot_qty")), "remaining": _dec(r.get("remain_qty")),
+            "start": _date(r.get("restart_date")) or _date(task.get("restart_date")) or _date(task.get("early_start_date")),
+            "finish": _date(r.get("reend_date")) or _date(task.get("reend_date")) or _date(task.get("early_end_date")),
+            "hours_per_day": hours.get(task.get("clndr_id"), Decimal(8)),
+        })
     return {
+        "assignments": assignments,
         "format": "Primavera P6 XER",
         "name": chosen.get("proj_short_name") or proj_id,
         "data_date": _date(chosen.get("last_recalc_date")) or _date(chosen.get("next_data_date")),
@@ -345,7 +363,29 @@ def parse_mspdi(text: str) -> dict[str, Any]:
             lag = _dec(get(link, "LinkLag")) / 10 / minutes_per_day  # tenths of a minute
         acts[key]["preds"].append((pred, MSP_LINK.get(get(link, "Type") or "1", "FS"), lag))
     status_date = _date(get(root, "StatusDate")) or _date(get(root, "CurrentDate"))
+    resources = {get(r, "UID"): r for r in root.findall(f"{q('Resources')}/{q('Resource')}", ns)}
+    assignments = []
+    for a in root.findall(f"{q('Assignments')}/{q('Assignment')}", ns):
+        resource, key = resources.get(get(a, "ResourceUID")), uid_key.get(get(a, "TaskUID") or "")
+        if resource is None or not key:
+            continue
+        material = get(resource, "Type") == "0"
+
+        def quantity(tag: str) -> Decimal:  # work is a duration; material is a number of units
+            return _dec(get(a, "Units")) if material and tag == "Work" else ZERO if material else _iso_hours(get(a, tag))
+
+        task = acts[key]
+        start = task["forecast_start"]
+        if status_date and start and task["status"] == "in progress":
+            start = max(start, status_date)
+        assignments.append({
+            "activity": key, "resource": get(resource, "Name") or f"resource {get(resource, 'UID')}", "kind": "material" if material else "labor",
+            "budget": quantity("Work"), "actual": quantity("ActualWork"),
+            "remaining": (ZERO if task["status"] == "complete" else quantity("Work")) if material else quantity("RemainingWork"),
+            "start": start, "finish": task["forecast_finish"], "hours_per_day": hours_per_day,
+        })
     return {
+        "assignments": assignments,
         "format": "Microsoft Project XML",
         "name": get(root, "Title") or get(root, "Name") or "project",
         "data_date": status_date,
