@@ -312,8 +312,8 @@ def pay_app_next_month(args: dict[str, Any]) -> dict[str, Any]:
 
 # --------------------------------------------------------------------------- bid leveling
 
-EXCLUDED = re.compile(r"^(excl|excluded|not incl|ni\b|n/i|n\.?i\.?c\b|not in (contract|scope)|by (others|owner|gc)|no\b|none|-+$)", re.I)
-INCLUDED = re.compile(r"^(incl|included|inc\b|yes$|in base|no (charge|cost)|n/c$|free of charge)", re.I)
+EXCLUDED = re.compile(r"^(excl|excluded|not incl|ni\b|n/i|n\.?i\.?c\b|not in (contract|scope)|by (others|owner|gc)|w/o\b|no\b|none|-+$)", re.I)
+INCLUDED = re.compile(r"^(incl|included|inc\b|yes$|in base|no (charge|cost)|n/c$|free of charge|w/(?!o)|with |see above|above$)", re.I)
 SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "million": 1e6}
 SHORT = re.compile(r"^\s*[$€£]?\s*(\d+(?:\.\d+)?)(k|mm|m|\s*thousand|\s*million)\s*$", re.I)
 
@@ -324,7 +324,22 @@ def price_of(value: Any) -> float | None:
     return float(m.group(1)) * SCALE[m.group(2).strip().lower()] if m else number(value)
 
 
-def _bids_from_file(path: str) -> tuple[list[str], dict[str, dict[str, Any]]]:
+# words that may sit beside "total" on the total row of a bid sheet
+BID_TOTAL_WORDS = TOTAL_WORDS | set("bid price proposal quote quoted cost lump incl including with without tax taxes vat".split())
+ALTERNATE_ROW = re.compile(r"^(add(itive)?|deduct(ive)?)?[ /]*(alternates?|alt\b)", re.I)
+# rows about the bid rather than money in it
+INFO_ROW = re.compile(r"\?\s*$|^lead time|\((weeks?|days?|months?)\)|\bvalid(ity)?\b|payment terms", re.I)
+
+
+def _bid_total(item: str) -> str | None:
+    kind = total_kind(item)
+    if kind in ("sub", "total"):
+        return kind
+    words = set(re.findall(r"[a-z]+", item.lower()))
+    return "total" if {"total", "totals"} & words and words <= BID_TOTAL_WORDS else None
+
+
+def _bids_from_file(path: str) -> tuple[list[str], dict[str, dict[str, Any]], dict[str, Any]]:
     rows = next(iter(office.read_table(path).values()))
     header = next((i for i, r in enumerate(rows) if sum(1 for v in r if str(v or "").strip()) >= 3), None)
     if header is None:
@@ -334,9 +349,21 @@ def _bids_from_file(path: str) -> tuple[list[str], dict[str, dict[str, Any]]]:
     items: list[str] = []
     bids: dict[str, dict[str, Any]] = {b: {} for i, b in enumerate(bidders) if b and i != plug_column}
     plugs: dict[str, Any] = {}
+    aside: dict[str, Any] = {"alternates": {}, "other_rows": {}, "stated_totals": {}}
     for row in rows[header + 1:]:
         item = str(row[0] or "").strip() if row else ""
-        if not item or total_kind(item):
+        if not item:
+            continue
+        given = {b: row[i + 1] for i, b in enumerate(bidders) if b and i != plug_column and i + 1 < len(row) and str(row[i + 1] or "").strip()}
+        if _bid_total(item):
+            if _bid_total(item) == "total":  # the last one is the figure the bidder stands behind
+                aside["stated_totals"].update({b: price_of(v) for b, v in given.items() if price_of(v) is not None})
+            continue
+        if ALTERNATE_ROW.match(item):
+            aside["alternates"][item] = given
+            continue
+        if INFO_ROW.search(item):
+            aside["other_rows"][item] = given
             continue
         items.append(item)
         for i, bidder in enumerate(bidders):
@@ -347,12 +374,13 @@ def _bids_from_file(path: str) -> tuple[list[str], dict[str, dict[str, Any]]]:
             elif bidder:
                 bids[bidder][item] = value
     bids["__plugs__"] = plugs
-    return items, bids
+    return items, bids, aside
 
 
 def bid_level(args: dict[str, Any]) -> dict[str, Any]:
+    aside: dict[str, Any] = {}
     if args.get("path"):
-        items, bids = _bids_from_file(args["path"])
+        items, bids, aside = _bids_from_file(args["path"])
         plugs = bids.pop("__plugs__")
     else:
         raw = args.get("bids")
@@ -401,12 +429,18 @@ def bid_level(args: dict[str, Any]) -> dict[str, Any]:
         key=lambda r: (bool(r["still_unpriced"]), r["leveled_total"]),
     )
     low_quoted = min(totals, key=lambda b: totals[b]["quoted"])
+    mismatched = [{"bidder": b, "sheet_total": stated, "lines_add_to": round(totals[b]["quoted"], 2)}
+                  for b, stated in aside.get("stated_totals", {}).items() if b in totals and abs(stated - totals[b]["quoted"]) > 1]
     return {
+        **({"total_does_not_match_lines": mismatched} if mismatched else {}),
+        **({"alternates_not_in_totals": aside["alternates"]} if aside.get("alternates") else {}),
+        **({"rows_not_counted": aside["other_rows"]} if aside.get("other_rows") else {}),
         "ranking": ranking,
         "table": table,
         "headline": (
             f"{ranking[0]['bidder']} is lowest after leveling."
             + (f" {low_quoted} quoted lowest but not once gaps are filled." if low_quoted != ranking[0]["bidder"] else "")
+            + (f" Check {', '.join(m['bidder'] for m in mismatched)}: the sheet's total is not what the lines add to." if mismatched else "")
         ),
         "note": "Plugs are estimates, not prices. Get written confirmation of every gap before award, and check qualifications, schedule, insurance and bonding, which numbers do not show.",
     }
@@ -426,6 +460,15 @@ RISK = re.compile(r"valid (for|until)|escalat|lead time|deposit|payment (is )?du
 QUOTE_FILES = (".pdf", ".docx", ".eml", ".msg", ".txt", ".md", ".xlsx", ".xls", ".csv")
 
 
+def _bidder(sender: str, path: str) -> str:
+    domain = re.search(r"@([\w-]+)\.", sender)
+    if sender and "@" not in sender:
+        return sender
+    if domain and domain[1].lower() not in ("gmail", "outlook", "hotmail", "yahoo", "icloud", "aol", "live"):
+        return domain[1].title()
+    return re.sub(r"\.[a-z]+$|[_\-]+(quote|bid|proposal).*$", "", path.split("/")[-1], flags=re.I)
+
+
 def read_quote(path: str) -> dict[str, Any]:
     text = "\n".join(t for _, t in office.pages(path))
     sections: dict[str, list[str]] = {name: [] for name in HEADINGS}
@@ -442,15 +485,23 @@ def read_quote(path: str) -> dict[str, Any]:
             continue
         if line.endswith(":") and len(line) < 45:
             current = None
+        inline = re.match(r"^([A-Za-z /&]{4,40}):\s+(\S.*)$", line)
+        listed = next((n for n, p in HEADINGS.items() if inline and re.search(p, inline[1].lower())), None)
+        if listed:
+            sections[listed].append(inline[2][:250])
         amounts = [round(float((m["a"] or m["b"]).replace(",", "") + (m["a2"] or m["b2"] or "")) * SCALE.get((m["scale"] or "").strip().lower(), 1), 2)
                    for m in MONEY.finditer(line)]
         if amounts:
             kind = "total" if re.search(r"\btotal|lump sum|base (bid|price)|our price|quot(e|ation) (is|of)|price of", line, re.I) else "line"
             if re.search(r"alternat|option|add(itional)? price|deduct", line, re.I):
                 kind = "alternate"
+                if re.search(r"deduct|\bcredit\b", line, re.I) and not re.search(r"\badd\b", line, re.I):
+                    amounts[-1] = -abs(amounts[-1])
             prices.append({"kind": kind, "amount": amounts[-1], "text": line[:200]})
             current = None if kind == "total" else current
-        if current and not (amounts and current != "exclusions"):
+        if listed:
+            pass
+        elif current and not (amounts and current != "exclusions"):
             sections[current].append(line[:250])
             taken += 1
         elif re.search(r"\b(exclud(es?|ed|ing)|not included|by others|n\.?i\.?c\.?)\b", line, re.I):
@@ -460,7 +511,7 @@ def read_quote(path: str) -> dict[str, Any]:
     sender = re.search(r"^From: *\"?([^<\"\n]+)", text, re.M)
     return {
         "file": path,
-        "bidder_guess": sender.group(1).strip() if sender else re.sub(r"\.[a-z]+$|[_\-]+(quote|bid|proposal).*$", "", path.split("/")[-1], flags=re.I),
+        "bidder_guess": _bidder(sender.group(1).strip() if sender else "", path),
         "totals": [p for p in prices if p["kind"] == "total"][:5],
         "line_prices": [p for p in prices if p["kind"] == "line"][:60],
         "alternates": [p for p in prices if p["kind"] == "alternate"][:15],
