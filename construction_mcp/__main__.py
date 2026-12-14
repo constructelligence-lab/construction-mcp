@@ -57,7 +57,16 @@ def _report(folder: str, out: str, as_of: "str | None") -> int:
             print(f"Could not save the report: {exc}")
             return 2
     total = len(data["findings"]) + data["more_findings"]
-    print(f"{total} things need attention, from {len(data['checked'])} files checked. {data['not_checked_count']} not checked.")
+    checked, missed = len(data["checked"]), data["not_checked_count"]
+    if not checked and not total:
+        print(f"Nothing was checked, so this says nothing about the job. {missed} files were not recognised.")
+        print("It looks for schedules (.xer, Project XML), pay applications, RFI and submittal logs,")
+        print("insurance and lien waiver registers, and contracts.")
+    else:
+        found = f"{total} {'thing needs' if total == 1 else 'things need'} attention" if total else "Nothing found"
+        print(f"{found}, from {checked} {'file' if checked == 1 else 'files'} checked. {missed} not checked.")
+    for f in data["could_not_read"][:5]:
+        print(f"  could not read {f['file']}: {f['why']}")
     for f in data["findings"][:8]:
         print(f"  {f['urgency']:<6}{f['finding']}")
     print(f"\nFull report: {target.resolve()}")

@@ -64,8 +64,11 @@ function render(data) {
   app.textContent = "";
   const all = data.findings || [];
   const total = all.length + (data.more_findings || 0);
-  app.append(el("h1", total ? plural(total, "thing needs", "things need") + " attention" : "Nothing found in what was checked"));
-  app.append(el("p", "Checked " + plural((data.checked || []).length, "file") + " as of " + data.as_of + ".", "sub"));
+  const none = !total && !(data.checked || []).length;
+    app.append(el("h1", total ? plural(total, "thing needs", "things need") + " attention" : none ? "Nothing was checked" : "Nothing found in what was checked"));
+  app.append(el("p", none
+      ? "No file here could be checked. It looks for schedules (.xer, Project XML), pay applications, RFI and submittal logs, insurance and lien waiver registers, and contracts. This says nothing about the job."
+      : "Checked " + plural((data.checked || []).length, "file") + " as of " + data.as_of + ".", "sub"));
 
   const headline = data.headline || {};
   const tiles = el("div", null, "tiles");

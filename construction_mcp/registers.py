@@ -28,6 +28,8 @@ def date_order(values: list[Any], given: str = "") -> tuple[str, bool]:
             return "dmy", False
         if m and int(m.group(2)) > 12:
             return "mdy", False
+    if any(re.match(r"\d{1,2}\.\d{1,2}\.\d", str(v or "").strip()) for v in values):
+        return "dmy", False  # dots are how day.month.year is written
     return "mdy", any(NUMERIC.match(str(v or "").strip()) for v in values)
 
 
@@ -304,7 +306,10 @@ WAIVER = {
     "kind": r"waiver type|type of waiver|^type$|waiver$",
     "received": r"waiver (received|date)|received|date of waiver",
     "covers": r"waiver amount|amount waived|through amount",
+    "amount": r"amount|value",  # beside a paid column that only says yes or no
 }
+PAID_YES = re.compile(r"(yes|y|true|x|paid( in full)?)")
+PAID_NO = re.compile(r"(no|n|false|unpaid|not paid|pending|-+)?")
 
 
 # what people type in a waiver column when there is no waiver
@@ -317,6 +322,10 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
     for r in rows:
         vendor = str(r.get("vendor") or "").strip()
         paid = office.number(r.get("paid"))
+        flag = str(r.get("paid") if r.get("paid") is not None else "").strip().lower()
+        said = True if PAID_YES.fullmatch(flag) else False if PAID_NO.fullmatch(flag) and "amount" in names else None
+        if said is not None:
+            paid = office.number(r.get("amount"))
         if not vendor or re.fullmatch(r"(grand )?total", vendor, re.I):
             continue
         kind = str(r.get("kind") or "").strip().lower()
@@ -327,7 +336,7 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
             has_waiver, kind = bool(received), ""
         else:
             has_waiver = bool(kind or received)
-        was_paid = bool(paid) and (r.get("paid_date") not in (None, "") if "paid_date" in names else True)
+        was_paid = said if said is not None else bool(paid) and (r.get("paid_date") not in (None, "") if "paid_date" in names else True)
         covers = office.number(r.get("covers"))
         label = {"vendor": vendor, "period": str(r.get("period") or ""), "amount": paid}
         issue = None
