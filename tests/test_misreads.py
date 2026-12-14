@@ -6,7 +6,7 @@ import unittest
 
 from test_tools import HANDLERS, Folder
 
-from construction_mcp import money, registers
+from construction_mcp import money, office, registers
 
 HEAD = "Item,Description,Scheduled value,Previous,This period,Stored\n"
 
@@ -64,3 +64,37 @@ class Registers(Folder):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Wording(Folder):
+    def periods(self, sentence: str) -> list:
+        out = HANDLERS["contract_notices"]({"path": self.put("c.txt", f"9.1 The Contractor shall {sentence}.\n")})
+        return [(p["number"], p["unit"]) for c in out["clauses"] for p in c["periods"]]
+
+    def test_notice_periods_however_they_are_written(self):
+        for sentence, expected in (
+            ("act within 14-day period after notice", 14), ("give a seven-day written notice", 7),
+            ("respond within thirty (30) consecutive days", 30), ("notify within twenty one days", 21),
+            ("claim within one hundred and twenty (120) days", 120), ("pay no later than the fifth (5th) day of the month", 5),
+        ):
+            self.assertEqual(self.periods(sentence), [(expected, "days")], sentence)
+
+    def test_submittal_headings_in_title_case(self):
+        for head in ("1.3 Submittals", "1.3 SUBMITTALS:", "1.3   Action Submittals"):
+            spec = f"SECTION 03 30 00 - CONCRETE\n{head}\nA. Product Data: each mix.\nB. Samples of finish.\n1.4 QUALITY ASSURANCE\nA. Installer.\n"
+            self.assertEqual(HANDLERS["submittal_register"]({"path": self.put("s.txt", spec)})["count"], 2, head)
+
+
+class Numbers(Folder):
+    def test_decimal_commas(self):
+        for written, value in (("1234,50", 1234.5), ("1.234,50", 1234.5), ("1,000", 1000), ("1,234.50", 1234.5), ("12 500,00", 12500)):
+            self.assertEqual(office.number(written), value, written)
+
+    def test_date_styles(self):
+        for written in ("2026/03/04", "March 4 2026", "4 March, 2026", "Wed 3/4/26"):
+            self.assertEqual(str(registers.parse_date(written)), "2026-03-04", written)
+
+    def test_item_numbers_that_restart(self):
+        self.put("o.csv", HEAD + "1,Concrete,1000,0,500,0\n1,Change: footing,200,0,100,0\n")
+        self.put("n.csv", HEAD + "1,Concrete,1000,500,0,0\n1,Change: footing,200,100,0,0\n")
+        self.assertEqual(HANDLERS["pay_app_compare"]({"previous_path": "o.csv", "current_path": "n.csv"})["problems"], [])

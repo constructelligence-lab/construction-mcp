@@ -339,7 +339,10 @@ def parse_mspdi(text: str) -> dict[str, Any]:
         if not pred or get(link, "CrossProject") == "1":
             external += 1
             continue
-        lag = _dec(get(link, "LinkLag")) / 10 / minutes_per_day  # tenths of a minute
+        if get(link, "LagFormat") in ("19", "20", "51", "52"):  # a percentage of the predecessor's duration
+            lag = _dec(get(link, "LinkLag")) / 100 * acts[pred]["original_duration"]
+        else:
+            lag = _dec(get(link, "LinkLag")) / 10 / minutes_per_day  # tenths of a minute
         acts[key]["preds"].append((pred, MSP_LINK.get(get(link, "Type") or "1", "FS"), lag))
     status_date = _date(get(root, "StatusDate")) or _date(get(root, "CurrentDate"))
     return {

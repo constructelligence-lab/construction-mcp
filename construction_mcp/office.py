@@ -116,7 +116,8 @@ def read_table(path: str, sheet: str | None = None) -> dict[str, list[list[Any]]
         sheets = read_xlsx(found.read_bytes())
     else:
         text = files.decode(found.read_bytes())
-        delimiter = "\t" if found.suffix.lower() == ".tsv" or "\t" in text[:2000] else (";" if text[:2000].count(";") > text[:2000].count(",") else ",")
+        head = next((l for l in text.splitlines() if l.strip(" ,;\t")), "")  # the heading line, where no amounts confuse the count
+        delimiter = "\t" if found.suffix.lower() == ".tsv" or "\t" in head else (";" if head.count(";") > head.count(",") else ",")
         rows = [list(r) for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
         if any(any(v.strip() for v in r) for r in rows[MAX_ROWS:]):
             raise ToolError(TOO_LONG)
@@ -138,7 +139,10 @@ def number(value: Any) -> float | None:
         return float(value)
     text = str(value).strip()
     negative = text.startswith("(") and text.endswith(")")
-    text = re.sub(r"[()\s,$€£%]|USD|EUR|GBP", "", text)
+    text = re.sub(r"[()\s$€£%]|USD|EUR|GBP", "", text)
+    if re.fullmatch(r"[+-]?(\d+,\d{1,2}|\d{1,3}(\.\d{3})+,\d+)", text):  # 1234,50 and 1.234,50: the comma is the decimal point
+        text = text.replace(".", "").replace(",", ".")
+    text = text.replace(",", "")
     if not re.fullmatch(r"[+-]?(\d+(\.\d*)?|\.\d+)", text):
         return None
     result = float(text)
