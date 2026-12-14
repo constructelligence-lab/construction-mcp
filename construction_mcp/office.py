@@ -15,7 +15,7 @@ from html import escape, unescape
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from . import files, outlook
+from . import files, outlook, xls
 from .protocol import ToolError
 
 MAX_UNPACKED = 200 * 1024 * 1024
@@ -109,11 +109,20 @@ def read_xlsx(data: bytes) -> dict[str, list[list[Any]]]:
     return sheets
 
 
+SPREADSHEETS = (".xlsx", ".xlsm", ".xls")
+
+
+def read_workbook(data: bytes, suffix: str) -> dict[str, list[list[Any]]]:
+    if suffix == ".xls" and data[:2] != b"PK":  # some are .xlsx under the old name
+        return xls.read_xls(data)
+    return read_xlsx(data)
+
+
 def read_table(path: str, sheet: str | None = None) -> dict[str, list[list[Any]]]:
-    """Sheets of an .xlsx, .xlsm or .csv file inside the project folder."""
-    found = files.existing(path, (".xlsx", ".xlsm", ".csv", ".tsv", ".txt"))
-    if found.suffix.lower() in (".xlsx", ".xlsm"):
-        sheets = read_xlsx(found.read_bytes())
+    """Sheets of an .xlsx, .xlsm, .xls or .csv file inside the project folder."""
+    found = files.existing(path, (".xlsx", ".xlsm", ".xls", ".csv", ".tsv", ".txt"))
+    if found.suffix.lower() in SPREADSHEETS:
+        sheets = read_workbook(found.read_bytes(), found.suffix.lower())
     else:
         text = files.decode(found.read_bytes())
         head = next((l for l in text.splitlines() if l.strip(" ,;\t")), "")  # the heading line, where no amounts confuse the count
@@ -394,8 +403,8 @@ def _attachment(name: str, payload: bytes | None) -> str:
             found = "\n".join(p.extract_text() or "" for p in pdf_reader(payload).pages[:200])
         elif suffix == "docx":
             found = read_docx(payload)
-        elif suffix in ("xlsx", "xlsm"):
-            found = "\n".join("\t".join("" if v is None else str(v) for v in row) for rows in read_xlsx(payload).values() for row in rows)
+        elif f".{suffix}" in SPREADSHEETS:
+            found = "\n".join("\t".join("" if v is None else str(v) for v in row) for rows in read_workbook(payload, f".{suffix}").values() for row in rows)
         elif suffix in ("txt", "csv"):
             found = files.decode(payload)
         else:
@@ -421,14 +430,14 @@ def pages(path: str, first: int = 1, last: int | None = None) -> list[tuple[int,
         return out
     if suffix == ".docx":
         return [(1, read_docx(found.read_bytes()))]
-    if suffix in (".xlsx", ".xlsm"):
+    if suffix in SPREADSHEETS:
         return [
             (n, f"[sheet {name}]\n" + "\n".join("\t".join("" if v is None else str(v) for v in row) for row in rows))
-            for n, (name, rows) in enumerate(read_xlsx(found.read_bytes()).items(), 1)
+            for n, (name, rows) in enumerate(read_workbook(found.read_bytes(), suffix).items(), 1)
         ]
     if suffix in (".eml", ".msg"):
         return list(enumerate((read_eml if suffix == ".eml" else read_msg)(found.read_bytes()), 1))
     if suffix in (".txt", ".md", ".csv", ".tsv", ".xml", ".json", ".log"):
         text = files.decode(found.read_bytes())
         return [(n, chunk) for n, chunk in enumerate(text.split("\f"), 1)]
-    raise ToolError(f"{found.name}: supported types are PDF, Word (.docx), Excel (.xlsx), CSV and text")
+    raise ToolError(f"{found.name}: supported types are PDF, Word (.docx), Excel (.xlsx, .xls), CSV and text")

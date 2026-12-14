@@ -15,7 +15,7 @@ from .office import Bold
 from .protocol import ToolError
 from .schedule import workday
 
-SEARCHABLE = (".pdf", ".docx", ".xlsx", ".xlsm", ".txt", ".md", ".csv", ".eml", ".msg")
+SEARCHABLE = (".pdf", ".docx", ".xlsx", ".xlsm", ".xls", ".txt", ".md", ".csv", ".eml", ".msg")
 MAX_TEXT = 60000
 
 
@@ -397,7 +397,7 @@ _PATH = {"type": "string", "description": "A file in the project folder"}
 TOOLS = [
     tool("list_files", "List project files", "The folders the user opened to this server and the files in them. Call this to find a schedule, spec, contract or pay application.",
          {"contains": {"type": "string", "description": "Only names containing this"}}, []),
-    tool("read_document", "Read a document", "Text of a PDF, Word, Excel, CSV or text file, by page.",
+    tool("read_document", "Read a document", "Text of a PDF, Word, Excel (.xlsx or .xls), email, CSV or text file, by page.",
          {"path": _PATH, "first_page": {"type": "integer", "minimum": 1}, "last_page": {"type": "integer", "minimum": 1}}, ["path"]),
     tool("search_documents", "Search project documents", "Find words across specs, contracts, minutes and logs in the project folder, with file, page and snippet to cite.",
          {"query": {"type": "string"}, "paths": {"type": "array", "items": {"type": "string"}}, "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, ["query"]),

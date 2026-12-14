@@ -30,7 +30,7 @@ from .protocol import ToolError
 
 PRESETS = Path(__file__).with_name("presets.json")
 MAX_DOWNLOAD = 50 * 1024 * 1024
-SAVE_SUFFIXES = (".pdf", ".xlsx", ".csv", ".docx", ".txt", ".xer", ".xml", ".eml", ".png", ".jpg", ".jpeg", ".json")
+SAVE_SUFFIXES = (".pdf", ".xlsx", ".xls", ".csv", ".docx", ".txt", ".xer", ".xml", ".eml", ".png", ".jpg", ".jpeg", ".json")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 _VARIABLE = re.compile(r"\$\{([A-Z][A-Z0-9_]*)\}")
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")

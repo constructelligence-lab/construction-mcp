@@ -295,7 +295,7 @@ MIT, plain Python, no framework.
 - **No measuring from drawings.** It reads written quantities and saved markups, and lets the assistant look at pages.
   For scale takeoff see [open-takeoff](https://github.com/constructelligence-lab/open-takeoff); for change order
   tracking, [OpenChangeOrder](https://github.com/constructelligence-lab/openchangeorder).
-- **No `.mpp`, `.xls` or OCR.** Save as MS Project XML or `.xlsx`.
+- **No `.mpp` or OCR.** Save as MS Project XML.
 - **No writing to Procore, Autodesk or any connected service.**
 
 ## Security
