@@ -75,7 +75,7 @@ def resolve(name: str) -> Path:
 
 EXPORT_HINTS = {
     ".mpp": " In Microsoft Project use File > Save As > XML.",
-    ".xls": " Open it in Excel and use Save As > Excel Workbook (.xlsx).",
+    ".xls": " Open it in Excel and use Save As > Excel Workbook (.xlsx), so its layout can be kept.",
     ".doc": " Open it in Word and save as .docx or PDF.",
     ".dwg": " Plot it to PDF.",
     ".pages": " Export it as .docx or PDF.",

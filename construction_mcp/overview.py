@@ -19,7 +19,7 @@ from .protocol import ToolError
 MAX_FILES = 400
 URGENCY = {"now": 0, "soon": 1, "check": 2}
 UNREADABLE = (ToolError, ValueError, TypeError, KeyError, AttributeError, ArithmeticError, OSError)
-TABLES = (".xlsx", ".xlsm", ".csv")
+TABLES = (".xlsx", ".xlsm", ".xls", ".csv")
 
 
 def _walk(folder: str) -> list[Path]:

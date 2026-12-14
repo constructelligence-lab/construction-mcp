@@ -421,7 +421,7 @@ HEADINGS = {
     "qualifications": r"qualif|clarif|assumption|condition|terms|note",
 }
 RISK = re.compile(r"valid (for|until)|escalat|lead time|deposit|payment (is )?due|not responsible|subject to|bond|overtime|premium|tax(es)?\b", re.I)
-QUOTE_FILES = (".pdf", ".docx", ".eml", ".msg", ".txt", ".md", ".xlsx", ".csv")
+QUOTE_FILES = (".pdf", ".docx", ".eml", ".msg", ".txt", ".md", ".xlsx", ".xls", ".csv")
 
 
 def read_quote(path: str) -> dict[str, Any]:
@@ -495,7 +495,7 @@ def bid_collect(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-_APP = {"type": "string", "description": "A .xlsx or .csv schedule of values in the project folder"}
+_APP = {"type": "string", "description": "A .xlsx, .xls or .csv schedule of values in the project folder"}
 _PCT = {"type": "number", "minimum": 0, "maximum": 100}
 
 TOOLS = [

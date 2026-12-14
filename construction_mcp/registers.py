@@ -352,7 +352,7 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-_PATH = {"type": "string", "description": "A .xlsx or .csv export in the project folder"}
+_PATH = {"type": "string", "description": "A .xlsx, .xls or .csv export in the project folder"}
 _ITEMS = {"type": "array", "items": {"type": "object"}, "description": "Or records you already have, e.g. from procore_list"}
 _DATE = {"type": "string", "format": "date", "description": "Defaults to today"}
 _ORDER = {"type": "string", "enum": ["mdy", "dmy"]}
