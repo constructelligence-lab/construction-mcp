@@ -101,6 +101,8 @@ def main(argv: "list[str] | None" = None) -> None:
     parser.add_argument("--report", metavar="FOLDER", help="check a project folder, save a one-page report as HTML, and stop (no AI and no network)")
     parser.add_argument("--out", default="construction-report.html", help="where --report saves (default construction-report.html; never replaces a file)")
     parser.add_argument("--as-of", help="date to judge lateness and expiry by, YYYY-MM-DD (default today)")
+    parser.add_argument("--connect", nargs="?", const="all", metavar="APP",
+                        help="print how to add this server to an AI app (claude-desktop, claude-code, codex, gemini, vscode, cursor) and stop")
     args = parser.parse_args(argv)
 
     if args.check:
@@ -109,6 +111,13 @@ def main(argv: "list[str] | None" = None) -> None:
         raise SystemExit(_report(args.report, args.out, args.as_of))
 
     folders = files.configure(args.folder or env("CONSTRUCTION_MCP_FOLDER", "").split(os.pathsep))
+    if args.connect:
+        from . import connect
+
+        asked = [f for f in args.folder or env("CONSTRUCTION_MCP_FOLDER", "").split(os.pathsep) if f]
+        if asked and len(folders) < len(asked):
+            parser.error("a --folder was refused (see above): give one job's folder, not your whole home folder or a drive")
+        raise SystemExit(connect.show(args.connect, [str(f) for f in folders], args.edition, args.company))
     private = bool(folders) or args.edition == "max"
     if args.http and private and not args.token:
         parser.error("over HTTP, project folders and the max edition need --token: otherwise anyone who can reach the port can read them")
