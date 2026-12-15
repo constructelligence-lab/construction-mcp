@@ -24,8 +24,8 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-pdf = ["pypdf>=6.0,<7"]
-plans = ["pypdf>=6.0,<7", "pypdfium2>=4.30,<6", "pillow>=11,<13"]
+pdf = ["pypdf>=6.0,<8"]
+plans = ["pypdf>=6.0,<8", "pypdfium2>=4.30,<6", "pillow>=11,<13"]
 
 [project.urls]
 Homepage = "https://constructelligence.co"
