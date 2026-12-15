@@ -1,6 +1,7 @@
 name: publish to the MCP Registry
 
 # Runs when a version tag (v*) is pushed, after the package has been published by publish.yml.
+# The registry checks that the PyPI package exists, so this is skipped until PUBLISH_PYPI is true (see publish.yml).
 # Uses the registry's keyless GitHub OIDC login: no token to store. The publisher is pinned and verified with cosign.
 # Check the current docs before changing it: https://modelcontextprotocol.io/registry/github-actions
 on:
@@ -10,6 +11,7 @@ on:
 
 jobs:
   registry:
+    if: vars.PUBLISH_PYPI == 'true'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -17,7 +19,7 @@ jobs:
     env:
       MCP_PUBLISHER_VERSION: v1.8.1
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Download and verify mcp-publisher
         run: |

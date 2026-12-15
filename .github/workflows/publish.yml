@@ -2,7 +2,8 @@ name: publish to PyPI
 
 # Publishes when a GitHub release is published. Uses PyPI trusted publishing, so there is no token to store:
 # on pypi.org add a "pending publisher" for this repository (owner constructelligence-lab, repository construction-mcp,
-# workflow publish.yml, environment pypi), then publish a release.
+# workflow publish.yml, environment pypi), then set the repository variable PUBLISH_PYPI to true
+# (Settings > Secrets and variables > Actions > Variables). Until then the publish job is skipped, not failed.
 on:
   release:
     types: [published]
@@ -18,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 -m unittest discover -s tests
       - run: python3 scripts/build_bundles.py && cd dist && sha256sum *.mcpb > SHA256SUMS
       - run: gh release upload "$TAG" dist/*.mcpb dist/SHA256SUMS --clobber
@@ -28,13 +29,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: dist, path: dist/ }
   publish:
     needs: build
+    if: vars.PUBLISH_PYPI == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions: { id-token: write }
