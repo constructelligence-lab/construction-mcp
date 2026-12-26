@@ -1,0 +1,11 @@
+{
+  "_comment": "Copy to the machine-wide location in docs/for-it.md. Every setting is optional; remove what you do not want.",
+  "allow_max_edition": false,
+  "allow_company_code": false,
+  "allowed_folders": ["~/Projects", "~/Library/CloudStorage"],
+  "blocked_files": ["*payroll*", "*salar*", "HR", "legal/*", "*.msg"],
+  "disabled_tools": [],
+  "allowed_connections": [],
+  "redact": ["email", "phone", "ssn", "bank", "card"],
+  "audit_log": "~/construction-mcp-audit/{user}.jsonl"
+}

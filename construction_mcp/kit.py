@@ -59,7 +59,7 @@ def _module(path: Path) -> Any:
     return module
 
 
-def load(folder: str, edition: str) -> dict[str, Any]:
+def load(folder: str, edition: str, code_allowed: bool = True) -> dict[str, Any]:
     folder = (folder or "").strip()
     if not folder or "${" in folder:
         return dict(EMPTY)
@@ -77,6 +77,9 @@ def load(folder: str, edition: str) -> dict[str, Any]:
         "connections": {}, "tools": [], "handlers": {},
     }
     code = sorted((base / "tools").glob("*.py"))
+    if code and not code_allowed:
+        print("construction-mcp: company policy does not allow kit code; the kit's tools are not loaded", file=sys.stderr)
+        code = []
     if edition != "max":
         if code or (base / "connections.json").is_file():
             print("construction-mcp: the offline edition ignores the kit's connections and tools", file=sys.stderr)

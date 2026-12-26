@@ -40,6 +40,12 @@ _AUTH = {"none": (), "bearer": ("token_env",), "header": ("token_env", "header")
 _company: dict[str, dict[str, Any]] = {}
 _tokens: dict[str, tuple[str, float]] = {}
 _rotated: dict[str, str] = {}
+_only: "set[str] | None" = None  # company policy: the connections that may be used
+
+
+def only(names: "list[str] | None") -> None:
+    global _only
+    _only = None if names is None else set(names)
 
 
 # --------------------------------------------------------------------------- definitions
@@ -78,7 +84,7 @@ def use(company: dict[str, Any] | None) -> None:
 
 def registry() -> dict[str, dict[str, Any]]:
     built_in = {name: validate(name, spec) for name, spec in json.loads(PRESETS.read_text(encoding="utf-8")).items()}
-    return {**built_in, **_company}
+    return {name: spec for name, spec in {**built_in, **_company}.items() if _only is None or name in _only}
 
 
 def variables(spec: dict[str, Any]) -> list[str]:
@@ -428,6 +434,8 @@ def check() -> list[tuple[str, bool | None, str]]:
     status = connection_status({"test": True})
     out = []
     for name in ("procore", "autodesk"):
+        if _only is not None and name not in _only:
+            continue
         tried = status[name].get("test")
         out.append((name, tried["ok"], f"signed in, {len(tried['visible'] or [])} visible" if tried["ok"] else tried["error"]) if tried else (name, None, "not set up"))
     for name, entry in status["other_connections"].items():
@@ -440,7 +448,10 @@ def check() -> list[tuple[str, bool | None, str]]:
 
 
 def connection_status(args: dict[str, Any]) -> dict[str, Any]:
-    out = connectors.connection_status(args)
+    refused = {n for n in ("procore", "autodesk") if _only is not None and n not in _only}
+    out = connectors.connection_status({**args, "test": args.get("test") and not refused})
+    for name in refused:
+        out[name] = {"configured": False, "note": "not allowed by company policy"}
     out["access"] = "read-only: nothing in any connected system is created or changed"
     out["other_connections"] = {
         name: {

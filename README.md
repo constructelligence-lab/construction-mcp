@@ -13,14 +13,14 @@ runs on your computer. The picture above uses the made-up sample project in [`ex
 [**Install**](#install) · [Report](#see-what-your-own-job-folder-says) · [What you can ask](#what-you-can-ask) · [Connections](#connections) · [Security](#security) ·
 [Guide](https://constructelligence.co/guides/construction-mcp-server/)
 
-![tools](https://img.shields.io/badge/tools-53-141413) ![prompts](https://img.shields.io/badge/prompts-10-141413) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-1b7a52) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-8c8b85)
+![tools](https://img.shields.io/badge/tools-56-141413) ![prompts](https://img.shields.io/badge/prompts-10-141413) ![offline edition](https://img.shields.io/badge/offline%20edition-no%20network-1b7a52) ![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC%20BY%204.0-8c8b85)
 
 ## See what your own job folder says
 
 One command, no AI account needed. It reads the folder and writes a one-page report you can open in any browser or forward.
 
 ```
-uvx --from "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp@v0.7.1" \
+uvx --from "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp@v0.8.0" \
   construction-mcp --report /path/to/your/job
 ```
 
@@ -65,7 +65,7 @@ Use `construction-max@constructelligence` for Max. Both need [uv](https://docs.a
   "mcpServers": {
     "construction": {
       "command": "uvx",
-      "args": ["--from", "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp@v0.7.1",
+      "args": ["--from", "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp@v0.8.0",
                "construction-mcp", "--folder", "/path/to/your/project"]
     }
   }
@@ -111,13 +111,20 @@ missing waivers and a 5-day notice clause.
 | "What changed in this drawing set?" | Sheets added and removed, notes changed, a red and blue overlay |
 | "Who's sitting on our RFIs?" | Overdue items and days late by person |
 | "Whose insurance has lapsed? Who owes a lien waiver?" | Expired and expiring cover, payments with no waiver |
+| "What change orders are still pending? Which cost codes are over?" | Pending exposure with ages, over-budget lines, cost with no budget |
 | "How much do I order?" | Quantities, truck loads and bags, imperial or metric, with the working shown |
+
+## For companies
+
+IT can set one [policy file](docs/for-it.md) that users cannot loosen: which folders and files may be opened, whether
+it may use the network, which tools and connections run, what personal details are masked, and a tamper-evident audit
+log of every call. [The guide for IT and security teams](docs/for-it.md).
 
 ## Two editions
 
 | | **Offline** | **Max** |
 | --- | --- | --- |
-| Tools | 53 | 66 |
+| Tools | 56 | 69 |
 | Reads the folders you pick | Yes | Yes |
 | Network | No network code in the download | Reads from the services you connect |
 | Files | Creates none | Creates new Word, Excel and XER files, never overwrites |
@@ -139,13 +146,14 @@ reference tools, but should not be given your files. [Details](docs/ai-apps.md#c
 ## Tools
 
 <details>
-<summary>All 66 tools, by job</summary>
+<summary>All 69 tools, by job</summary>
 
 ### Start here
 
 | Tool | What it does |
 | --- | --- |
-| `project_overview` | "What needs my attention?" Checks every schedule, pay application, RFI or submittal log, insurance and waiver register and contract it recognises in the folder, worst first, and says what it did not check. |
+| `server_status` | What this server may do: edition, folders, network, and any company policy. |
+| `project_overview` | "What needs my attention?" Checks every schedule, pay application, RFI or submittal log, insurance and waiver register, change order log, job cost report and contract it recognises in the folder, worst first, and says what it did not check. |
 
 ### Schedules
 
@@ -167,6 +175,8 @@ reference tools, but should not be given your files. [Details](docs/ai-apps.md#c
 | `pay_app_compare` | This month against last month: previous amounts that do not carry forward, changed or new or removed lines, over-billing, and what was billed most. |
 | `bid_collect` | Read every sub quote in a folder (PDF, Word, .eml or Outlook .msg email with attachments, Excel, text) and pull out totals, line prices, alternates, inclusions, exclusions, qualifications and risky terms, ready for bid_level. |
 | `bid_level` | Compare subcontractor quotes on the same scope list: fill excluded or unstated items with a plug, rank on leveled totals, and flag gaps and outliers. |
+| `change_order_log_check` | From a change order or PCO log: approved, pending and declined totals, days requested, the oldest pending items and numbers used twice. |
+| `job_cost_check` | From a job cost or budget report: lines over budget by forecast, committed or actual cost, cost with no budget, and spending ahead of progress. |
 | `pay_application` | Check or build a progress payment from schedule of values lines: completed and stored to date, percent complete, balance to finish and retainage per line, and the summary (total earned less retainage, less previous certificates, current payment due, balance to finish including retainage). |
 | `change_order_markup` | Price a change order from direct costs (labor, material, equipment, subcontract) by applying labor burden, overhead, profit, subcontract markup, bond and insurance in a stated order, so the total is reproducible. |
 | `earned_value` | From budget at completion, earned value and actual cost (and optionally planned value), compute cost and schedule variance, CPI, SPI, two estimates at completion, ETC, VAC and TCPI, with warnings when the numbers are not yet meaningful. |

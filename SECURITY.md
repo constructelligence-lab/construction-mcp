@@ -11,11 +11,11 @@ no guaranteed fix time, but reports are taken seriously and credited if you wish
 
 ## Check what you install
 
-- **One-click files.** Each release lists SHA-256 checksums in `SHA256SUMS`. From 0.7.1, GitHub also signs a record of
+- **One-click files.** Each release lists SHA-256 checksums in `SHA256SUMS`. From 0.8.0, GitHub also signs a record of
   the commit and workflow that built each file. With the [GitHub CLI](https://cli.github.com):
 
   ```bash
-  gh attestation verify construction-mcp-0.7.1.mcpb --repo constructelligence-lab/construction-mcp
+  gh attestation verify construction-mcp-0.8.0.mcpb --repo constructelligence-lab/construction-mcp
   ```
 
   They carry a lock file, so the PDF and image libraries install at the exact versions and hashes chosen at release.
@@ -53,6 +53,8 @@ no guaranteed fix time, but reports are taken seriously and credited if you wish
 - **HTTP mode.** Binds to this machine by default; origin checks, size and rate limits. Serving project folders, a
   company kit or the max edition requires a token.
 - **Audit.** Each tool call is logged to stderr with the file it touched, never its contents.
+- **Company policy.** An administrator's [policy file](docs/for-it.md) can block files, limit folders, force the
+  offline edition, switch off tools and connections, mask personal details and require a hash-chained audit log.
 - **Tested.** `tests/test_tools.py` tries the escapes above. CI actions are pinned to commits, and
   CodeQL scans the code on every change and weekly.
 
