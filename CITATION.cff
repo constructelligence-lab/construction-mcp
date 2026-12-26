@@ -9,7 +9,7 @@ authors:
 repository-code: https://github.com/constructelligence-lab/construction-mcp
 url: https://constructelligence.co
 license: MIT
-version: "0.7.0"
+version: "0.7.1"
 date-released: 2026-12-14
 keywords:
   - "construction"

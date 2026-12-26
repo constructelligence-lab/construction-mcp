@@ -113,7 +113,7 @@ def make_handler(
             if trust_proxy:
                 forwarded = self.headers.get("X-Forwarded-For", "")
                 if forwarded:
-                    return forwarded.split(",")[0].strip()
+                    return forwarded.split(",")[-1].strip()  # the entry our proxy added; earlier ones are the client's to invent
             return self.client_address[0]
 
         def _cors(self) -> list[tuple[str, str]]:

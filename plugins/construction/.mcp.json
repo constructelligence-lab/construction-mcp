@@ -4,7 +4,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp",
+        "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp@v0.7.1",
         "construction-mcp",
         "--edition",
         "offline",

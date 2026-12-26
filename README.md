@@ -20,7 +20,7 @@ runs on your computer. The picture above uses the made-up sample project in [`ex
 One command, no AI account needed. It reads the folder and writes a one-page report you can open in any browser or forward.
 
 ```
-uvx --from "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp" \
+uvx --from "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp@v0.7.1" \
   construction-mcp --report /path/to/your/job
 ```
 
@@ -47,6 +47,8 @@ your files, so share it as carefully as the files themselves.
 2. Double-click it and press **Install**.
 3. In its settings, choose your **project folder**.
 
+To check the file is the one built from this repository, see [Check what you install](SECURITY.md#check-what-you-install).
+
 ### Claude Code
 
 ```
@@ -63,7 +65,7 @@ Use `construction-max@constructelligence` for Max. Both need [uv](https://docs.a
   "mcpServers": {
     "construction": {
       "command": "uvx",
-      "args": ["--from", "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp",
+      "args": ["--from", "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp@v0.7.1",
                "construction-mcp", "--folder", "/path/to/your/project"]
     }
   }

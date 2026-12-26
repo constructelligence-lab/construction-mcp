@@ -18,7 +18,9 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -109,11 +111,24 @@ def kit_files(folder: Path, edition: str) -> list[Path]:
     return [p for p in wanted if p.is_file() and not p.is_symlink() and not p.name.startswith(".")]
 
 
-def make(edition: str, out: Path, kit_dir: "Path | None" = None) -> Path:
+def lock() -> bytes:
+    """The exact library versions, with hashes, that every install of this release will get."""
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "pyproject.toml").write_text(pyproject(), encoding="utf-8")
+        subprocess.run(["uv", "lock", "--quiet", "--directory", folder], check=True)
+        return Path(folder, "uv.lock").read_bytes()
+
+
+def make(edition: str, out: Path, kit_dir: "Path | None" = None, locked: "bytes | None" = None) -> Path:
     kit = company.load(str(kit_dir), edition) if kit_dir else None
     firm = f"-{slug(kit['name'] or kit_dir.name)}" if kit else ""
     target = out / f"construction-mcp-{'max-' if edition == 'max' else ''}{__version__}{firm}.mcpb"
     entries = {"manifest.json": json.dumps(manifest(edition, kit), indent=2).encode(), "pyproject.toml": pyproject().encode()}
+    if locked:
+        entries["uv.lock"] = locked
+        document = manifest(edition, kit)
+        document["server"]["mcp_config"]["args"].insert(1, "--frozen")  # install what was locked, nothing newer
+        entries["manifest.json"] = json.dumps(document, indent=2).encode()
     for path in kit_files(kit_dir, edition) if kit_dir else []:
         entries["company/" + path.relative_to(kit_dir).as_posix()] = path.read_bytes()
     for name in ("server.py", "LICENSE", "NOTICE.md", "README.md", "SECURITY.md"):
@@ -139,6 +154,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     out = ROOT / "dist"
     out.mkdir(exist_ok=True)
+    locked = lock()
     for edition in ("offline", "max"):
-        path = make(edition, out, args.company)
+        path = make(edition, out, args.company, locked)
         print(f"{path.relative_to(ROOT)}  {path.stat().st_size // 1024} KB")

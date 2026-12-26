@@ -118,9 +118,9 @@ def main(argv: "list[str] | None" = None) -> None:
         if asked and len(folders) < len(asked):
             parser.error("a --folder was refused (see above): give one job's folder, not your whole home folder or a drive")
         raise SystemExit(connect.show(args.connect, [str(f) for f in folders], args.edition, args.company))
-    private = bool(folders) or args.edition == "max"
+    private = bool(folders or args.company) or args.edition == "max"
     if args.http and private and not args.token:
-        parser.error("over HTTP, project folders and the max edition need --token: otherwise anyone who can reach the port can read them")
+        parser.error("over HTTP, project folders, a company kit and the max edition need --token: otherwise anyone who can reach the port can read them")
 
     try:
         kit = company.load(args.company, args.edition)

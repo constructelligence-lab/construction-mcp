@@ -9,6 +9,19 @@ and include what you found, how to reproduce it and what you think the impact is
 We aim to acknowledge reports within a week. This is a small open source project: there is no bug bounty and
 no guaranteed fix time, but reports are taken seriously and credited if you wish.
 
+## Check what you install
+
+- **One-click files.** Each release lists SHA-256 checksums in `SHA256SUMS`. From 0.7.1, GitHub also signs a record of
+  the commit and workflow that built each file. With the [GitHub CLI](https://cli.github.com):
+
+  ```bash
+  gh attestation verify construction-mcp-0.7.1.mcpb --repo constructelligence-lab/construction-mcp
+  ```
+
+  They carry a lock file, so the PDF and image libraries install at the exact versions and hashes chosen at release.
+- **Plugins and `uvx` commands** name a release tag, so a later change to the repository does not reach you until you
+  change the tag. To pin harder, use the commit id in place of the tag.
+
 ## What each edition can do
 
 | | Offline (default) | Max |
@@ -37,10 +50,11 @@ no guaranteed fix time, but reports are taken seriously and credited if you wish
 - **Company kits.** A kit's tools are Python that runs with your rights, and its connections can send the values you
   set to the hosts it names. Use only one your firm wrote or reviewed. A kit inside a project folder is refused, and
   secrets written into a kit's sign-in settings are refused.
-- **HTTP mode.** Binds to this machine by default; origin checks, size and rate limits. Serving project folders or
-  the max edition requires a token.
+- **HTTP mode.** Binds to this machine by default; origin checks, size and rate limits. Serving project folders, a
+  company kit or the max edition requires a token.
 - **Audit.** Each tool call is logged to stderr with the file it touched, never its contents.
-- **Tested.** `tests/test_tools.py` tries the escapes above. CI actions are pinned to commits.
+- **Tested.** `tests/test_tools.py` tries the escapes above. CI actions are pinned to commits, and
+  CodeQL scans the code on every change and weekly.
 
 ## Limits you should know
 

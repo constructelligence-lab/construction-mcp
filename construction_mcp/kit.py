@@ -66,7 +66,7 @@ def load(folder: str, edition: str) -> dict[str, Any]:
     base = Path(folder).expanduser().resolve()
     if not base.is_dir():
         raise ValueError(f"company kit: no folder at {base}")
-    if any(base == root or root in base.parents for root in files.roots()):
+    if any(base == root or root in base.parents or base in root.parents for root in files.roots()):
         raise ValueError("company kit: keep it outside the project folders, so a file saved or received there can never become code or settings")
     info = _read(base / "company.json", dict)
     kit: dict[str, Any] = {
