@@ -103,6 +103,10 @@ def _same(a: float, b: float) -> bool:
     return abs(a - b) <= 0.5
 
 
+AMOUNT_CELLS = (("scheduled", "scheduled value"), ("previous", "previous"), ("this", "this period"), ("stored", "stored materials"))
+NOTHING = re.compile(r"(-+|—|–|n/?a|nil|none)?", re.I)  # ways of writing "no amount"
+
+
 def read_pay_app(path: str, sheet: str | None = None) -> dict[str, Any]:
     sheets = office.read_table(path, sheet)
     chosen = None
@@ -121,6 +125,7 @@ def read_pay_app(path: str, sheet: str | None = None) -> dict[str, Any]:
         return row[index] if index is not None and index < len(row) else None
 
     lines: list[dict[str, Any]] = []
+    unread: list[str] = []
     totals: list[dict[str, Any]] = []
     section = 0  # where the lines since the last total row begin
     for number_, row in enumerate(rows[start:], start + 1):
@@ -142,6 +147,11 @@ def read_pay_app(path: str, sheet: str | None = None) -> dict[str, Any]:
                 if re.search(r"\bgrand totals?\b", _clean(wording)):
                     break
             continue
+        for key, heading in AMOUNT_CELLS:
+            value = cell(row, key)
+            if isinstance(value, str) and number(value) is None and not NOTHING.fullmatch(value.strip()) and label:
+                unread.append(f"row {number_} {label}: {heading} reads {value.strip()[:30]!r}, not a number, so "
+                              + ("the line was left out" if key == "scheduled" else "it was counted as 0"))
         if scheduled is None:
             continue
         if not label and number(cell(row, "this")) is None and number(cell(row, "previous")) is None:
@@ -157,7 +167,7 @@ def read_pay_app(path: str, sheet: str | None = None) -> dict[str, Any]:
         lines = lines[:totals[-1]["lines_before"]]
     if not lines:
         raise ToolError("no schedule of values lines found under the headings")
-    return {"sheet": name, "columns_found": sorted(columns), "lines": lines, "total_rows": totals}
+    return {"sheet": name, "columns_found": sorted(columns), "lines": lines, "total_rows": totals, "unread": unread[:SHOWN]}
 
 
 def _off(a: float | None, b: float) -> bool:
@@ -181,7 +191,7 @@ def pay_app_check_file(args: dict[str, Any]) -> dict[str, Any]:
         "stored_materials_retainage_percent": args.get("stored_materials_retainage_percent", retainage),
         "previous_certificates": args.get("previous_certificates", 0),
     }, max_lines=MAX_FILE_LINES)
-    errors = []
+    errors = list(app["unread"])
     for stated, worked in zip(lines, result["lines"]):
         if _off(stated["stated_to_date"], worked["completed_and_stored_to_date"]):
             errors.append(f"row {stated['row']} {stated['description']}: sheet shows {stated['stated_to_date']:,.2f} to date, the columns add to {worked['completed_and_stored_to_date']:,.2f}")
@@ -261,6 +271,7 @@ def pay_app_compare(args: dict[str, Any]) -> dict[str, Any]:
         counts[p["issue"]] = counts.get(p["issue"], 0) + 1
     return {
         "problem_count": len(problems),
+        "unread_cells": old["unread"] + new["unread"],
         "problem_counts": counts,
         "previous_not_supported": round(unsupported, 2),
         "problems": problems[:SHOWN],
@@ -307,7 +318,7 @@ def pay_app_next_month(args: dict[str, Any]) -> dict[str, Any]:
         [None, Bold("Current payment due"), Formula(f"C{total + 2}-C{total + 3}", None, "total")],
     ]
     saved = files.write_new(args.get("out_path"), office.write_xlsx({"Continuation sheet": rows}, {"Continuation sheet": [8, 40, 16, 16, 14, 14, 16, 8, 16, 14]}), ".xlsx")
-    return {"saved": saved, "lines": len(app["lines"]), "note": "Previous is last month's previous plus this period; stored materials are carried over. Move installed materials into 'This period' and enter progress."}
+    return {"saved": saved, "lines": len(app["lines"]), "unread_cells": app["unread"], "note": "Previous is last month's previous plus this period; stored materials are carried over. Move installed materials into 'This period' and enter progress."}
 
 
 # --------------------------------------------------------------------------- bid leveling

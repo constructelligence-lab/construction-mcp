@@ -37,8 +37,8 @@ class MessyFolders(unittest.TestCase):
             "punch.csv": "No,Description,Status,Due\n1,Paint,Open,2026-01-05\n",
             "client contacts.csv": "Name,Phone\nA,1\n",
         })
-        self.assertEqual((out["checked"], out["could_not_read"], out["findings"]), ([], [], []))
-        self.assertIn("NOTHING WAS CHECKED", out["note"])
+        self.assertEqual(out["checked"], ["change orders.csv"])  # as change orders, not as RFIs
+        self.assertEqual(out["headline"], {"pending_change_orders": 4200})
 
     def test_pay_apps_named_by_month_are_compared_oldest_first(self):
         for earlier, later in (("Pay App - March.csv", "Pay App - April.csv"), ("App Dec.csv", "App Jan.csv"),

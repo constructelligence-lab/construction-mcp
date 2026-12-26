@@ -10,17 +10,43 @@ written at all.
 from __future__ import annotations
 
 import difflib
+import fnmatch
 import os
 import sys
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import audit
 from .protocol import ToolError
 
 MAX_BYTES = 50 * 1024 * 1024
 MAX_LISTED = 500
 
 _roots: list[Path] = []
+_allowed: list[Path] = []  # company policy: project folders must be inside one of these, when any are given
+_limited = False
+_blocked: list[str] = []
+
+
+def restrict(allowed_folders: "list[str] | None" = None, blocked_files: "list[str] | None" = None) -> None:
+    """Apply a company policy. ``None`` for folders means any; an empty list means none."""
+    global _limited
+    _limited = allowed_folders is not None
+    _allowed[:] = [Path(os.path.expandvars(f)).expanduser().resolve() for f in allowed_folders or []]
+    _blocked[:] = [p.replace("\\", "/").lower().strip("/") for p in blocked_files or []]
+
+
+def blocked(path: Path) -> bool:
+    """A pattern matches a file or folder name, or a few of them in a row: ``*payroll*``, ``HR``, ``legal/*``.
+
+    The whole resolved path is tried, so choosing a blocked folder as the project folder does not get round it.
+    """
+    if not _blocked:
+        return False
+    parts = [p.lower() for p in path.parts if p != path.anchor]
+    tried = ("/".join(parts[i:j]) for i in range(len(parts)) for j in range(i + 1, len(parts) + 1))
+    return any(fnmatch.fnmatchcase(text, pattern) for text in tried for pattern in _blocked)
+
 
 HOW_TO_ENABLE = (
     "File access is off. Ask the user to choose a project folder: in Claude Desktop, the extension's 'Project folders' "
@@ -40,6 +66,9 @@ def configure(folders: Iterable[str]) -> list[Path]:
         if path == home or path in home.parents or path == Path(path.anchor):
             print(f"construction-mcp: refusing {path}: choose a project folder, not your home folder or a drive", file=sys.stderr)
             continue
+        if _limited and not any(path == a or a in path.parents for a in _allowed):
+            print(f"construction-mcp: refusing {path}: company policy does not allow this folder", file=sys.stderr)
+            continue
         if path.is_dir() and path not in _roots:
             _roots.append(path)
     return list(_roots)
@@ -53,9 +82,9 @@ def _inside(path: Path) -> bool:
     """Within an allowed folder and not hidden. ``path`` must already be resolved."""
     for root in _roots:
         if path == root:
-            return True
+            return not blocked(path)
         if root in path.parents:
-            return not any(part.startswith(".") for part in path.relative_to(root).parts)
+            return not any(part.startswith(".") for part in path.relative_to(root).parts) and not blocked(path)
     return False
 
 
@@ -69,7 +98,7 @@ def resolve(name: str) -> Path:
     candidates = [raw] if raw.is_absolute() else [root / raw for root in _roots]
     chosen = next((c for c in candidates if c.exists()), candidates[0]).resolve()
     if not _inside(chosen):
-        raise ToolError(f"{name!r} is hidden or outside the allowed folders: {', '.join(map(str, _roots))}")
+        raise ToolError(f"{name!r} is hidden, blocked by company policy or outside the allowed folders: {', '.join(map(str, _roots))}")
     return chosen
 
 
@@ -90,7 +119,7 @@ def _near(name: str) -> str:
         for folder, dirs, names in os.walk(root):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for found in names:
-                if not found.startswith(".") and len(seen) < 3000:
+                if not found.startswith(".") and len(seen) < 3000 and _inside((Path(folder) / found).resolve()):
                     seen.setdefault(found.lower(), (Path(folder) / found).relative_to(root).as_posix())
     close = difflib.get_close_matches(Path(name).name.lower(), list(seen), n=3, cutoff=0.6)
     return f" Did you mean {', '.join(repr(seen[c]) for c in close)}?" if close else ""
@@ -104,6 +133,7 @@ def existing(name: str, suffixes: tuple[str, ...] = ()) -> Path:
         raise ToolError(f"{path.name}: expected a {' or '.join(suffixes)} file.{EXPORT_HINTS.get(path.suffix.lower(), '')}")
     if path.stat().st_size > MAX_BYTES:
         raise ToolError(f"{path.name} is over the {MAX_BYTES // (1024 * 1024)} MB limit")
+    audit.opened(path)
     return path
 
 
@@ -141,6 +171,7 @@ def write_new(name: str, data: bytes, suffix: str) -> str:
         try:
             with target.open("xb") as handle:
                 handle.write(data)
+            audit.opened(target)
             return str(target)
         except FileExistsError:
             continue

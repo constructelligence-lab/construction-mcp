@@ -15,7 +15,7 @@ import json
 import sys
 from typing import Any, Callable, TextIO
 
-from . import __version__
+from . import __version__, audit, redact
 
 SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]  # agreed once, by initialize
 # From 2026-07-28 there is no initialize: every request says which version and capabilities it has, in _meta.
@@ -62,7 +62,12 @@ class Server:
         edition: str = "offline",
         company: str = "",
         house_rules: str = "",
+        log: "audit.Log | None" = None,
+        masked: "list[str] | None" = None,
     ):
+        self.log = log
+        self.masked = list(masked or [])
+        self.client = ""
         self.edition = edition
         self.company = company
         self.house_rules = house_rules
@@ -127,13 +132,14 @@ class Server:
     def _dispatch(self, request_id: Any, method: str, params: dict[str, Any]) -> dict[str, Any]:
         try:
             if method == "initialize":
+                self.client = _app(params.get("clientInfo"))
                 return _result(request_id, self._initialize(params))
             if method == "ping":
                 return _result(request_id, {})
             if method == "tools/list":
                 return _result(request_id, {"tools": self.tools})
             if method == "tools/call":
-                return self._call(request_id, params)
+                return self._recorded(request_id, params)
             if method == "resources/list":
                 listed = [{k: v for k, v in r.items() if k != "read"} for r in self.resources.values()]
                 return _result(request_id, {"resources": listed})
@@ -175,6 +181,34 @@ class Server:
             "serverInfo": {"name": SERVER_NAME, "title": "Construction MCP" + (" Max" if self.edition == "max" else ""), "version": __version__},
             "instructions": INSTRUCTIONS + EDITION_NOTES[self.edition] + (f" House rules from {self.company or 'the company'}: {self.house_rules}" if self.house_rules else ""),
         }
+
+    def _recorded(self, request_id: Any, params: dict[str, Any]) -> dict[str, Any]:
+        """Run a call, then mask and log it as company policy asks."""
+        if self.log:
+            try:
+                self.log.check()
+            except OSError:
+                return _refused(request_id, "Company policy requires an audit log, and it cannot be written. Ask IT to check it.")
+        audit.begin()
+        reply = self._call(request_id, params)
+        result = reply.get("result") or {}
+        if self.masked and result:
+            if "structuredContent" in result:
+                data = redact.anything(result["structuredContent"], self.masked)
+                result["structuredContent"] = data
+                result["content"] = [{"type": "text", "text": json.dumps(data, indent=2, ensure_ascii=False, default=str)}]
+            else:  # an error message, which may quote a cell
+                result["content"] = redact.anything([c for c in result["content"] if c["type"] == "text"], self.masked)
+        if self.log:
+            meta = params.get("_meta") or {}
+            arguments = params.get("arguments")
+            try:
+                self.log.write(str(params.get("name"))[:100], arguments if isinstance(arguments, dict) else {},
+                               "refused" if "error" in reply else "error" if result.get("isError") else "ok",
+                               _app(meta.get(META + "clientInfo")) or self.client)
+            except OSError:
+                return _refused(request_id, "Company policy requires an audit log, and it cannot be written. Ask IT to check it.")
+        return reply
 
     def _call(self, request_id: Any, params: dict[str, Any]) -> dict[str, Any]:
         name = params.get("name")
@@ -223,6 +257,14 @@ class Server:
             if reply is not None:
                 stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
                 stdout.flush()
+
+
+def _app(info: Any) -> str:
+    return f"{info.get('name', '')} {info.get('version', '')}".strip()[:100] if isinstance(info, dict) else ""
+
+
+def _refused(request_id: Any, why: str) -> dict[str, Any]:
+    return _result(request_id, {"content": [{"type": "text", "text": why}], "isError": True})
 
 
 def stated_version(message: Any) -> Any:

@@ -8,7 +8,10 @@ import shutil
 import sys
 from pathlib import Path
 
-SOURCE = "construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp"
+from . import __version__
+
+# pinned to the release, so a later change to the repository never reaches an installed copy by itself
+SOURCE = f"construction-mcp[plans] @ git+https://github.com/constructelligence-lab/construction-mcp@v{__version__}"
 APPS = {"claude-desktop": "Claude Desktop", "claude-code": "Claude Code", "codex": "OpenAI Codex", "gemini": "Gemini CLI",
         "vscode": "VS Code", "cursor": "Cursor"}
 

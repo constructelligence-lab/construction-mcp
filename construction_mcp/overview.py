@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
-from . import dashboard, documents, files, money, office, registers, schedule_tools
+from . import costs, dashboard, documents, files, money, office, registers, schedule_tools
 from .common import tool
 from .protocol import ToolError
 
@@ -24,6 +24,8 @@ PAPERS = TABLES + (".xer", ".xml", ".pdf", ".docx", ".doc", ".txt", ".msg", ".em
 LOG_NAME = r"rfi|submittal|request.?for.?information"
 INSURANCE_NAME = r"insur|(?<![a-z])cois?(?![a-z])|certificate"
 CERTIFICATE_NAME = r"insur|(?<![a-z])cois?(?![a-z])|acord|certificate of liability"  # a PDF "certificate" may be anything
+CHANGE_NAME = r"change.?order|(?<![a-z])p?co.?log"
+COST_NAME = r"job.?cost|cost.?report|budget"
 WAIVER_NAME = r"(?<![a-z])liens?(?![a-z])|waiver"  # not the lien in "client"
 INSURANCE_WORDS = r"insur|liabilit|workers.? ?comp|umbrella|\bpolicy|coverage"
 MONTHS = ("jan(uary)?", "feb(ruary)?", "mar(ch)?", "apr(il)?", "may", "june?", "july?", "aug(ust)?", "sep(t(ember)?)?", "oct(ober)?", "nov(ember)?", "dec(ember)?")
@@ -59,6 +61,9 @@ def _kind(path: Path, short: str) -> str | None:
             return "pay"
     except UNREADABLE:
         pass
+    for kind, pattern in (("changes", CHANGE_NAME), ("cost", COST_NAME)):
+        if re.search(pattern, name):
+            return kind
     try:
         rows = [[registers._clean(v) for v in row] for sheet in office.read_table(str(path)).values() for row in sheet[:20]]
     except UNREADABLE:
@@ -163,7 +168,8 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
         count("expired_policies", out["expired_count"])
         for key, urgency, verb in (("expired", "now", "expired"), ("expiring_soon", "soon", "expires")):
             for r in out[key][:10]:
-                add(urgency, "insurance", f"{r['vendor']}: {r['document']} {verb} {r['expires']}", path, "compliance_expiry")
+                when = f"{verb} {r['expires']}" if r["expires"] else f"is marked {r['as_written']!r}"
+                add(urgency, "insurance", f"{r['vendor']}: {r['document']} {when}", path, "compliance_expiry")
             rest(urgency, "insurance", out[key + "_count"], "policies " + ("expired" if key == "expired" else "expiring"), path, "compliance_expiry")
         for r in out["no_date"][:5]:
             add("check", "insurance", f"{r['vendor']}: no readable {r['document']} expiry date", path, "compliance_expiry")
@@ -178,6 +184,26 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
             amount = f" ({r['amount']:,.0f})" if r["amount"] else ""
             add("now", "lien waivers", f"{r['vendor']}{amount}: {r['issue']}", path, "lien_waiver_check")
         rest("now", "lien waivers", len(problems), "waiver problems", path, "lien_waiver_check")
+
+    def changes(path: Path) -> None:
+        out = costs.change_order_log_check({"path": str(path), "as_of": today})
+        pending = out["pending"]
+        count("pending_change_orders", pending["amount"])
+        if pending["count"]:
+            oldest = out["oldest_pending"][0]["age_days"]
+            age = f", the oldest {oldest} days old" if oldest is not None else ""
+            add("soon", "change orders", f"{pending['count']} pending, {pending['amount']:,.0f} not yet approved{age}", path, "change_order_log_check")
+        for text in out["unread_amounts"][:5]:
+            add("check", "change orders", text, path, "change_order_log_check")
+
+    def cost(path: Path) -> None:
+        out = costs.job_cost_check({"path": str(path)})
+        count("over_budget", out["over_budget_amount"] + out["cost_with_no_budget_amount"])
+        for r in (out["over_budget"] + out["cost_with_no_budget"])[:10]:
+            add("now", "job cost", f"{r['line']}: {r['cost_is']} {r['cost']:,.0f} against a budget of {r['budget']:,.0f}", path, "job_cost_check")
+        rest("now", "job cost", out["over_budget_count"] + len(out["cost_with_no_budget"]), "lines over budget", path, "job_cost_check")
+        for text in out["unread_amounts"][:5]:
+            add("check", "job cost", text, path, "job_cost_check")
 
     def notices(path: Path) -> None:
         clauses = documents.contract_notices({"path": str(path)})["clauses"]
@@ -211,7 +237,7 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
             if kind == "pay":
                 pay_apps.setdefault(_series(short[path]), []).append((short[path], path))
             elif kind:
-                work = {"log": log, "insurance": cover, "waivers": waivers}[kind]
+                work = {"log": log, "insurance": cover, "waivers": waivers, "changes": changes, "cost": cost}[kind]
                 attempt(path, lambda path=path, work=work: work(path))
             else:
                 skipped.append(short[path])
@@ -283,7 +309,7 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
 
 
 TOOLS = [
-    tool("project_overview", "What needs attention", "Start here when the user asks what is wrong, what is due or how the job is doing: checks every schedule, pay application, RFI or submittal log, insurance and lien waiver register and contract it recognises in the project folder, worst findings first.",
+    tool("project_overview", "What needs attention", "Start here when the user asks what is wrong, what is due or how the job is doing: checks every schedule, pay application, RFI or submittal log, insurance and lien waiver register, change order log, job cost report and contract it recognises in the project folder, worst findings first.",
          {"folder": {"type": "string", "description": "A subfolder to limit it to, such as one job"}, "as_of": {"type": "string", "description": "YYYY-MM-DD; today if omitted"}}, []),
 ]
 # apps that support MCP Apps draw the result; the others ignore this and get the text

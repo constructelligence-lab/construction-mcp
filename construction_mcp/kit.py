@@ -59,14 +59,14 @@ def _module(path: Path) -> Any:
     return module
 
 
-def load(folder: str, edition: str) -> dict[str, Any]:
+def load(folder: str, edition: str, code_allowed: bool = True) -> dict[str, Any]:
     folder = (folder or "").strip()
     if not folder or "${" in folder:
         return dict(EMPTY)
     base = Path(folder).expanduser().resolve()
     if not base.is_dir():
         raise ValueError(f"company kit: no folder at {base}")
-    if any(base == root or root in base.parents for root in files.roots()):
+    if any(base == root or root in base.parents or base in root.parents for root in files.roots()):
         raise ValueError("company kit: keep it outside the project folders, so a file saved or received there can never become code or settings")
     info = _read(base / "company.json", dict)
     kit: dict[str, Any] = {
@@ -77,6 +77,9 @@ def load(folder: str, edition: str) -> dict[str, Any]:
         "connections": {}, "tools": [], "handlers": {},
     }
     code = sorted((base / "tools").glob("*.py"))
+    if code and not code_allowed:
+        print("construction-mcp: company policy does not allow kit code; the kit's tools are not loaded", file=sys.stderr)
+        code = []
     if edition != "max":
         if code or (base / "connections.json").is_file():
             print("construction-mcp: the offline edition ignores the kit's connections and tools", file=sys.stderr)
