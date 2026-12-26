@@ -163,7 +163,8 @@ def project_overview(args: dict[str, Any]) -> dict[str, Any]:
         count("expired_policies", out["expired_count"])
         for key, urgency, verb in (("expired", "now", "expired"), ("expiring_soon", "soon", "expires")):
             for r in out[key][:10]:
-                add(urgency, "insurance", f"{r['vendor']}: {r['document']} {verb} {r['expires']}", path, "compliance_expiry")
+                when = f"{verb} {r['expires']}" if r["expires"] else f"is marked {r['as_written']!r}"
+                add(urgency, "insurance", f"{r['vendor']}: {r['document']} {when}", path, "compliance_expiry")
             rest(urgency, "insurance", out[key + "_count"], "policies " + ("expired" if key == "expired" else "expiring"), path, "compliance_expiry")
         for r in out["no_date"][:5]:
             add("check", "insurance", f"{r['vendor']}: no readable {r['document']} expiry date", path, "compliance_expiry")

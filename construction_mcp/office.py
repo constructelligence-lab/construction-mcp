@@ -147,8 +147,16 @@ def number(value: Any) -> float | None:
     if isinstance(value, (int, float)):
         return float(value)
     text = str(value).strip()
-    negative = text.startswith("(") and text.endswith(")")
-    text = re.sub(r"[()\s$€£%]|USD|EUR|GBP", "", text)
+    bare = re.sub(r"(?:CA|AU|NZ|US|HK|SG|C|A)\$|[$€£%\s]|USD|EUR|GBP|CAD|AUD|NZD", "", text)
+    if bare == "-" and re.search(r"[$€£]", text):
+        return 0.0  # "$ -" is how Excel's accounting format writes zero
+    # Excel writes a negative as "$ (1,250.00)", with the symbol outside the brackets; ledgers as "1,250.00-"
+    negative = bare.startswith("(") and bare.endswith(")") or bare.endswith("-") and len(bare) > 1
+    if negative:
+        bare = bare[1:-1] if bare.startswith("(") else bare[:-1]
+        if bare.startswith(("+", "-")):
+            bare = bare[1:]
+    text = bare
     if re.fullmatch(r"[+-]?(\d+,\d{1,2}|\d{1,3}(\.\d{3})+,\d+)", text):  # 1234,50 and 1.234,50: the comma is the decimal point
         text = text.replace(".", "").replace(",", ".")
     text = text.replace(",", "")

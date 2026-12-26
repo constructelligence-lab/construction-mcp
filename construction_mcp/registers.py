@@ -40,7 +40,7 @@ def parse_date(value: Any, order: str = "mdy") -> date | None:
         text = office.excel_date(value)
         return date.fromisoformat(text) if text and len(text) == 10 and "-" in text else None
     text = re.sub(r"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[ ,]+", "", str(value).strip(), flags=re.I)
-    iso = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)", text)
+    iso = re.match(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)", text)
     try:
         if iso:
             return date(*map(int, iso.groups()))
@@ -49,7 +49,8 @@ def parse_date(value: Any, order: str = "mdy") -> date | None:
             a, b, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
             month, day = (a, b) if order == "mdy" else (b, a)
             return date(year + 2000 if year < 100 else year, month, day)
-        named = re.sub(r"[ ,]+", " ", text)
+        named = re.sub(r"[ ,]+", " ", re.sub(r"(?<=\d)(st|nd|rd|th)\b", "", text, flags=re.I))
+        named = re.sub(r"\bsept\b\.?", "Sep", named, flags=re.I)
         for fmt in ("%d %b %Y", "%d %B %Y", "%b %d %Y", "%B %d %Y", "%d-%b-%Y", "%d-%b-%y", "%d %b %y"):
             try:
                 return datetime.strptime(named, fmt).date()
@@ -142,8 +143,8 @@ LOG = {
     "closed": r"date closed|closed (at|on|date)|returned|time resolved|response date|date answered|distributed",
 }
 # whole words, so "Incomplete" and "Unanswered" stay open
-CLOSED = re.compile(r"\b(closed|answered|approved|completed?|void(ed)?|cancell?(ed)?|distributed)\b", re.I)
-NOT_YET = re.compile(r"\b(not|pending|awaiting|to be|partially)\b[\W_]*(\w+[\W_]+)?(closed|answered|approved|completed?|distributed)\b", re.I)
+CLOSED = re.compile(r"\b(closed|answered|responded|approved|completed?|void(ed)?|cancell?(ed)?|distributed)\b", re.I)
+NOT_YET = re.compile(r"\b(not|pending|awaiting|to be|partially)\b[\W_]*(\w+[\W_]+)?(closed|answered|responded|approved|completed?|distributed)\b", re.I)
 
 
 def log_aging(args: dict[str, Any]) -> dict[str, Any]:
@@ -214,6 +215,9 @@ TYPE_COLUMN = r"^(document|doc|policy|coverage|cert\w*|insurance)?[ ]?type$|^cov
 EXPIRY = r"expir|exp\.? ?date|\bexp\b|valid (to|until)|renewal"
 
 
+LAPSED = re.compile(r"(expired|lapsed|cancell?ed)\b", re.I)
+
+
 def compliance_expiry(args: dict[str, Any]) -> dict[str, Any]:
     today = as_of(args)
     warn = args.get("warn_days", 30)
@@ -251,6 +255,9 @@ def compliance_expiry(args: dict[str, Any]) -> dict[str, Any]:
                 entries.append({"vendor": str(r[vendor]).strip(), "document": label or "insurance", "expires": parse_date(value, order), "as_written": value})
     expired, soon, current, missing = [], [], 0, []
     for e in entries:
+        if e["expires"] is None and LAPSED.match(str(e["as_written"] or "").strip()):
+            expired.append({"vendor": e["vendor"], "document": e["document"], "expires": None, "days": None, "as_written": str(e["as_written"]).strip()})
+            continue
         if e["expires"] is None:
             missing.append({"vendor": e["vendor"], "document": e["document"], "as_written": str(e["as_written"] or "")})
             continue
@@ -266,7 +273,7 @@ def compliance_expiry(args: dict[str, Any]) -> dict[str, Any]:
         "as_of": today.isoformat(), "warn_days": warn,
         "expired_count": len(expired), "expiring_soon_count": len(soon), "no_date_count": len(missing),
         # most recently lapsed first: those are the ones still likely to be on site
-        "expired": sorted(expired, key=lambda r: -r["days"])[:60], "expiring_soon": sorted(soon, key=lambda r: r["days"])[:60],
+        "expired": sorted(expired, key=lambda r: (r["days"] is not None, -(r["days"] or 0)))[:60], "expiring_soon": sorted(soon, key=lambda r: r["days"])[:60],
         "current": current, "no_date": missing[:60],
         "notes": notes + ["A date is not proof of cover: check limits, endorsements and additional insured wording with your broker."],
     }
@@ -303,6 +310,9 @@ WAIVER = {
     "period": r"pay app|application|period|month|invoice|draw",
     "paid": r"amount paid|paid amount|^paid|payment amount|amount",
     "paid_date": r"date paid|paid date|payment date|check date",
+    # one column for each form of waiver, a common register layout
+    "unconditional": r"^(?!.*(?<!un)conditional).*unconditional",
+    "conditional": r"^(?!.*unconditional).*(?<!un)conditional",
     "kind": r"waiver type|type of waiver|^type$|waiver$",
     "received": r"waiver (received|date)|received|date of waiver",
     "covers": r"waiver amount|amount waived|through amount",
@@ -313,7 +323,7 @@ PAID_NO = re.compile(r"(no|n|false|unpaid|not paid|pending|-+)?")
 
 
 # what people type in a waiver column when there is no waiver
-NO_WAIVER = re.compile(r"(no|n|false|none|n/?a|nil|missing|outstanding|pending|tbd|-+|(not|awaiting|requested|waiting)\b.*)")
+NO_WAIVER = re.compile(r"(no|n|false|none|✗|✘|☐|n/?a|nil|missing|outstanding|pending|tbd|-+|(not|awaiting|requested|waiting)\b.*)")
 
 
 def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
@@ -330,7 +340,11 @@ def lien_waiver_check(args: dict[str, Any]) -> dict[str, Any]:
             continue
         kind = str(r.get("kind") or "").strip().lower()
         received = str(r.get("received") or "").strip().lower()
-        if NO_WAIVER.fullmatch(received):
+        split = {form: str(r.get(form) or "").strip().lower() for form in ("unconditional", "conditional") if form in names}
+        if split:
+            on_file = [form for form, value in split.items() if value and not NO_WAIVER.fullmatch(value)]
+            has_waiver, kind = bool(on_file), on_file[0] if on_file else ""
+        elif NO_WAIVER.fullmatch(received):
             has_waiver = False
         elif NO_WAIVER.fullmatch(kind):
             has_waiver, kind = bool(received), ""
